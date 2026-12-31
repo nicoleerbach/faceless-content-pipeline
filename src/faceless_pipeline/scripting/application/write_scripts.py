@@ -10,6 +10,7 @@ from faceless_pipeline.quality.domain.services import FactSupportPolicy, Novelty
 from faceless_pipeline.scripting.application.acl import ScriptingTopic
 from faceless_pipeline.scripting.domain.model import PlatformScript, WordBudget
 from faceless_pipeline.scripting.domain.ports import PlatformScriptStore, ScriptComposer
+from faceless_pipeline.scripting.domain.reference_mapping import map_reference_beats
 from faceless_pipeline.scripting.domain.scene_plan import ScenePlanService
 from faceless_pipeline.scripting.domain.services import ScriptConstraintService
 from faceless_pipeline.shared_kernel.errors import InvariantViolation, QualityGateFailed
@@ -78,7 +79,7 @@ class WritePlatformScripts:
             if niche.script.mode == "reference_story":
                 budget = WordBudget(
                     target_words=max(budget.target_words, 90),
-                    max_words=max(budget.max_words, 160),
+                    max_words=max(budget.max_words, 220),
                 )
             script = self._compose_until_supported(
                 niche=niche,
@@ -159,9 +160,21 @@ class WritePlatformScripts:
                 continue
             script.sources = source_payload
             script.script_mode = niche.script.mode
+            if niche.script.mode == "reference_story":
+                try:
+                    script.beats = map_reference_beats(script.beats, topic.reference_story)
+                except QualityGateFailed as exc:
+                    last_detail = str(exc)
+                    unsupported = [last_detail]
+                    continue
             hero = topic.keywords[0] if topic.keywords else topic.title
             script = self.scene_plan.complete(script, hero_object=hero, layouts=layouts, motions=motions)
-            self.constraints.validate(script, budget, title_max)
+            try:
+                self.constraints.validate(script, budget, title_max)
+            except InvariantViolation as exc:
+                last_detail = str(exc)
+                unsupported = [last_detail]
+                continue
             if niche.script.mode == "reference_story":
                 fidelity = ReferenceFidelityPolicy().evaluate(
                     beats=[

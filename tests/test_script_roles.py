@@ -32,7 +32,13 @@ def _compose(payload: dict):
         prompt_template="unused",
         sources=[],
         script_mode="reference_story",
-        reference_story={"beats": [{"id": "standards", "order": 1}]},
+        reference_story={
+            "beats": [
+                {"id": "standards", "order": 1},
+                {"id": "pill", "order": 2},
+                {"id": "stamp_week", "order": 13},
+            ]
+        },
     )
 
 
@@ -104,6 +110,8 @@ def test_reference_prompt_lists_allowed_roles(repo_root):
     prompt = (repo_root / "prompts" / "script" / "reference_story_v1.md").read_text(encoding="utf-8")
     assert "opening, process, loop" in prompt
     assert "Do not use roles such as beat, step" in prompt
+    assert "{{reference_beat_ids}}" in prompt
+    assert "reference_beat_id" in prompt
 
 
 def test_repair_forces_reference_opening_and_loop():
