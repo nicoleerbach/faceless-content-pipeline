@@ -33,3 +33,5 @@ The current upload consent uses `youtube.upload`. `PRIVACY.md` also mentions `yo
 Results are appended to `runs/evaluation/post_publish.jsonl`. A short feedback summary for research and scripting is written to `runs/evaluation/feedback.json`. Neither file stores scripts, media, or tokens.
 
 The scheduled workflow is `.github/workflows/post-publish-eval.yml`. The daily production workflow stays disabled until the first live baseball video is approved.
+
+After analytics, the improvement loop compares each video with the channel rolling baseline and writes `runs/improvement/<channel>/weekly.md`. See [improvement.md](improvement.md).
