@@ -26,6 +26,10 @@ on:
         description: Force dry-run even if secrets exist
         type: boolean
         default: false
+      upload_summaries:
+        description: Upload public status and cost summaries only. Off by default.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -125,13 +129,15 @@ jobs:
             ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }} \
             ${{ github.event.inputs.review_mode == 'true' && '--review-mode' || '' }}
 
-      - name: Upload channel run artifacts
-        if: always()
+      - name: Write public run summaries
+        if: always() && github.event.inputs.upload_summaries == 'true'
+        run: python scripts/write_public_run_summary.py
+
+      - name: Upload public run summaries
+        if: always() && github.event.inputs.upload_summaries == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: pipeline-runs-${{ matrix.channel }}-${{ github.run_id }}
-          path: |
-            runs/
-            library/broll/index.json
+          name: pipeline-summaries-${{ matrix.channel }}-${{ github.run_id }}
+          path: public-summaries/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 7

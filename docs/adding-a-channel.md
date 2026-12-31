@@ -74,3 +74,5 @@ python pipeline.py --channel my_channel --dry-run
 ```
 
 The daily workflow lists enabled channels and runs each one in its own matrix job. `fail-fast` is off, so one channel failing does not stop the others. The example channel `curious_desk` is present and disabled.
+
+The workflow does not upload videos, scripts, or run folders. To publish a public summary, dispatch it with `upload_summaries` enabled. That upload contains status and cost only.

@@ -74,6 +74,10 @@ The B-roll library and `runs/history.jsonl` are restored and saved with the
 Actions cache. Cache eviction is possible; object storage is on the roadmap
 for durable library persistence.
 
+The daily workflow does not upload rendered media, scripts, or run folders.
+Artifact upload is opt-in with `upload_summaries`. When enabled, it uploads
+only a status and cost JSON. Logs redact secret values and bearer tokens.
+
 ## YouTube refresh token
 
 1. Create a Google Cloud project and enable YouTube Data API v3.

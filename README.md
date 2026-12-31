@@ -199,9 +199,11 @@ Default TTS does not need a key.
 ## Daily automation
 
 `.github/workflows/daily-pipeline.yml` runs once a day. It restores the B-roll
-library and run history from the Actions cache, executes the pipeline, and
-uploads run artifacts. Until live secrets exist, the workflow stays in
-dry-run.
+library and run history from the Actions cache and executes the pipeline.
+It does not upload rendered media, scripts, or run folders by default.
+Optional `upload_summaries` publishes only a status and cost JSON. Until live
+secrets exist, the workflow stays in dry-run. The workflow stays disabled
+until the first live baseball video is approved.
 
 ## Roadmap
 

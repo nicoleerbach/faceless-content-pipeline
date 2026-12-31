@@ -7,6 +7,7 @@ from pathlib import Path
 
 from faceless_pipeline.config.loader import load_catalog
 from faceless_pipeline.infrastructure.composition import build_services, secrets_ready_for_live
+from faceless_pipeline.infrastructure.log_redaction import install_log_redaction
 from faceless_pipeline.orchestration.orchestrator import PipelineOrchestrator
 
 
@@ -60,6 +61,7 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    install_log_redaction()
     catalog = load_catalog(root)
     if args.list_channels:
         print(__import__("json").dumps([channel.channel_id for channel in catalog.enabled_channels()]))
