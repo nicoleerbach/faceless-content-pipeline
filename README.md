@@ -112,7 +112,7 @@ Dry-run, no API keys, sample vertical video:
 ```bash
 python pipeline.py --niche curious_facts --platforms youtube_shorts --count 1 --dry-run
 python pipeline.py --niche everyday_engineering --platforms youtube_shorts --count 1 --dry-run
-python pipeline.py --niche object_origins --platforms youtube_shorts --count 1 --dry-run
+python pipeline.py --niche object_origins --topic baseball --platforms youtube_shorts --count 1 --dry-run
 ```
 
 The CLI also accepts:
@@ -128,6 +128,7 @@ Useful flags:
 - `--live` require LLM and YouTube secrets
 - `--review-mode` hold the video for approval instead of posting
 - `--voice narrator_premium` select the optional ElevenLabs voice
+- `--topic baseball` lock the Forged Story run to the queued baseball reference
 
 Without `--live`, missing LLM or YouTube secrets keep the run in dry-run.
 Voice still uses free edge-tts unless you force `FACELESS_TTS=mock`.

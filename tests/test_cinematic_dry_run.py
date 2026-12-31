@@ -43,12 +43,15 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     assert stream["width"] == 1080
     assert stream["height"] == 1920
     script = json.loads(Path(document.script.scripts["youtube_shorts"]).read_text(encoding="utf-8"))
-    assert script["script_mode"] == "cinematic_made"
+    assert script["script_mode"] == "reference_story"
     roles = [beat["role"] for beat in script["beats"]]
     assert roles[0] == "opening"
     assert roles[-1] == "loop"
-    assert 3 <= roles.count("process") <= 5
-    assert "materials" in roles and "surprise" in roles and "in_use" in roles
+    orders = [beat["reference_order"] for beat in script["beats"]]
+    assert orders == sorted(orders)
+    spoken = " ".join(beat["text"] for beat in script["beats"])
+    for fact in ("1872", "10.5", "22.5", "48", "108", "350", "8000", "10000", "week"):
+        assert fact in spoken
     assert script["beats"][0]["background"] in {"accent", "black", "white"}
     assert script["beats"][0]["impact_word"]
     assert script["beats"][0]["motion"] in {"drop", "rise", "slide", "pop"}
@@ -71,7 +74,7 @@ def _copy_runtime_tree(source: Path, destination: Path) -> None:
     import shutil
 
     destination.mkdir(parents=True)
-    for name in ("configs", "prompts", "library", "assets"):
+    for name in ("configs", "prompts", "library", "assets", "references"):
         shutil.copytree(source / name, destination / name)
     (destination / "runs").mkdir()
     (destination / "docs").mkdir()

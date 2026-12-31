@@ -25,6 +25,7 @@ from faceless_pipeline.orchestration.handoff import (
 )
 from faceless_pipeline.orchestration.retry import with_retries
 from faceless_pipeline.quality.domain.model import QualityReport, SourceCitation
+from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
 from faceless_pipeline.quality.domain.services import (
     CadencePolicy,
     DisclosurePolicy,
@@ -70,6 +71,7 @@ class PipelineOrchestrator:
         resume_run_id: str | None = None,
         force: bool = False,
         review_mode: bool | None = None,
+        topic: str | None = None,
     ) -> list[HandoffDocument]:
         niche = self.catalog.niche(niche_id)
         style = style_id or niche.default_style
@@ -98,6 +100,7 @@ class PipelineOrchestrator:
                     review_mode=self.catalog.pipeline.runtime.review_mode
                     if review_mode is None
                     else review_mode,
+                    topic=topic or "",
                 )
             )
         return documents
@@ -115,6 +118,7 @@ class PipelineOrchestrator:
         count_index: int,
         force: bool,
         review_mode: bool,
+        topic: str = "",
     ) -> HandoffDocument:
         run_dir = self.root / self.catalog.pipeline.paths.runs / run_id.value
         store = HandoffStore(run_dir)
@@ -140,6 +144,7 @@ class PipelineOrchestrator:
                 target_length_sec=length,
                 count_index=count_index,
                 review_mode=review_mode,
+                topic=topic,
             )
             store.write(handoff)
             self._enforce_cadence(handoff)
@@ -161,6 +166,8 @@ class PipelineOrchestrator:
                     backoff_sec=backoff,
                     label="script",
                 )
+            if force or handoff.status == "script_complete":
+                handoff = self._reference_gate(handoff, run_dir, store)
             if force or handoff.status == "script_complete":
                 handoff = with_retries(
                     lambda: self._assets(handoff, run_dir, store),
@@ -211,6 +218,7 @@ class PipelineOrchestrator:
             niche=self.catalog.niche(handoff.niche),
             platforms=handoff.platforms,
             destination=brief_path,
+            preferred_topic=handoff.topic or None,
         )
         selected = brief.selected()
         handoff.research = ResearchHandoff(
@@ -256,6 +264,42 @@ class PipelineOrchestrator:
         )
         handoff.status = "script_complete"
         store.write(handoff)
+        return handoff
+
+    def _reference_gate(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
+        niche = self.catalog.niche(handoff.niche)
+        if niche.script.mode != "reference_story":
+            return handoff
+        assert handoff.research is not None
+        assert handoff.script is not None
+        brief = json.loads(Path(handoff.research.brief_path).read_text(encoding="utf-8"))
+        selected = next(topic for topic in brief["topics"] if topic["topic_id"] == brief["selected_topic_id"])
+        reference = selected.get("reference_story") or {}
+        script_payload = json.loads(
+            Path(handoff.script.scripts[handoff.platforms[0]]).read_text(encoding="utf-8")
+        )
+        transcript = ""
+        if niche.reference_dir and selected.get("reference_id"):
+            local = self.root / niche.reference_dir / f"{selected['reference_id']}.local.txt"
+            if local.exists():
+                transcript = local.read_text(encoding="utf-8")
+        result = ReferenceFidelityPolicy().evaluate(
+            beats=script_payload.get("beats") or [],
+            reference=reference,
+            similarity=self.services.similarity,
+            transcript=transcript,
+        )
+        report_path = run_dir / "quality" / "reference.json"
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(
+            json.dumps({"passed": result.passed, "detail": result.detail, "gate": result.name}, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        if not result.passed:
+            handoff.errors.append(result.detail)
+            handoff.status = "failed"
+            store.write(handoff)
+            raise QualityGateFailed(result.detail)
         return handoff
 
     def _assets(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
@@ -384,14 +428,31 @@ class PipelineOrchestrator:
             topic_title=handoff.research.selected_title,
         )
         quality = self.catalog.pipeline.quality
-        report.add(
-            FactSupportPolicy().evaluate(
-                beats=script_payload.get("beats") or [],
-                sources=sources,
-                overlap_threshold=quality.fact_overlap_threshold,
-                similarity=self.services.similarity,
+        script_mode = str(script_payload.get("script_mode") or "explainer")
+        if script_mode == "reference_story":
+            transcript = ""
+            niche = self.catalog.niche(handoff.niche)
+            if niche.reference_dir and selected.get("reference_id"):
+                local = self.root / niche.reference_dir / f"{selected['reference_id']}.local.txt"
+                if local.exists():
+                    transcript = local.read_text(encoding="utf-8")
+            report.add(
+                ReferenceFidelityPolicy().evaluate(
+                    beats=script_payload.get("beats") or [],
+                    reference=selected.get("reference_story") or {},
+                    similarity=self.services.similarity,
+                    transcript=transcript,
+                )
             )
-        )
+        else:
+            report.add(
+                FactSupportPolicy().evaluate(
+                    beats=script_payload.get("beats") or [],
+                    sources=sources,
+                    overlap_threshold=quality.fact_overlap_threshold,
+                    similarity=self.services.similarity,
+                )
+            )
         report.add(
             StoryStructurePolicy().evaluate(
                 beats=script_payload.get("beats") or [],
