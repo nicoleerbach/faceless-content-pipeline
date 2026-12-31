@@ -47,7 +47,8 @@ Each stage:
 3. Updates the handoff with paths and metadata
 
 See [docs/architecture.md](docs/architecture.md) for bounded contexts, the
-context map, and layering.
+context map, and layering. Forged Story motion-graphics rules live in
+[docs/style-guide.md](docs/style-guide.md).
 
 ## Design decisions
 
@@ -84,9 +85,10 @@ workflow produces 1 unless you raise `--count`.
 configs/                 niches, styles, voices, platforms, platform specs
 prompts/                 versioned research and script templates
 src/faceless_pipeline/   DDD packages and adapters
+assets/fonts/            OFL Inter, Great Vibes, and Playfair Display
 library/broll/           reusable clips + index
 runs/                    per-run handoff and artifacts
-docs/                    architecture, platform specs, secrets
+docs/                    architecture, style guide, platform specs, secrets
 pipeline.py              CLI entrypoint
 ```
 

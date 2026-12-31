@@ -78,6 +78,7 @@ class CaptionStyle(BaseModel):
     outline: int = Field(ge=0, le=12)
     margin_v: int = Field(ge=40, le=600)
     alignment: int = Field(ge=1, le=9)
+    spacing: float = Field(default=0, ge=0, le=8)
 
 
 class StylePacing(BaseModel):
@@ -99,6 +100,35 @@ class StyleMusic(BaseModel):
     library_track: str | None = None
 
 
+class StyleFinishing(BaseModel):
+    grain: bool = False
+    vignette: bool = False
+    grade: bool = False
+    ember_overlay: bool = False
+    end_card: bool = False
+    beat_sec: float = Field(default=0.5, gt=0, le=2)
+
+
+class StylePalette(BaseModel):
+    black: str = "#0B0B0B"
+    white: str = "#F7F4EC"
+    default_accent: str = "#C8102E"
+    accents: dict[str, str] = Field(default_factory=dict)
+
+
+class StyleType(BaseModel):
+    setup_font: str = "Inter"
+    impact_font: str = "Great Vibes"
+    setup_size: int = Field(default=118, ge=36, le=180)
+    impact_size: int = Field(default=248, ge=72, le=320)
+
+
+class StyleSfx(BaseModel):
+    enabled: bool = False
+    library_index: str = "library/sfx/index.json"
+    volume: float = Field(default=0.34, ge=0, le=1)
+
+
 class StyleConfig(BaseModel):
     display_name: str
     background_color: str
@@ -114,6 +144,13 @@ class StyleConfig(BaseModel):
     cost_cap_usd: float = Field(default=1.50, ge=0)
     higgsfield_upgrade: bool = False
     dry_run_length_sec: int | None = Field(default=None, ge=8, le=60)
+    text_color: str = "#F4F1EA"
+    fonts_dir: str = "assets/fonts"
+    label_font: str = "Inter"
+    finishing: StyleFinishing = Field(default_factory=StyleFinishing)
+    palette: StylePalette = Field(default_factory=StylePalette)
+    type: StyleType = Field(default_factory=StyleType)
+    sfx: StyleSfx = Field(default_factory=StyleSfx)
 
 
 class StylesFile(BaseModel):

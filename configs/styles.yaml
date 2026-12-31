@@ -103,35 +103,66 @@ styles:
 
   cinematic_story:
     display_name: Cinematic Story
-    background_color: "#070709"
-    accent_color: "#C1121F"
+    background_color: "#0B0B0B"
+    accent_color: "#C8102E"
+    text_color: "#F7F4EC"
     visual_mode: cinematic
     script_mode: cinematic_story
     edit_template: cinematic
+    fonts_dir: assets/fonts
+    label_font: Inter
     art_direction: >
-      Macro and slow-motion cinematic manufacturing shots, 9:16, dark factory
-      light, metal graphite and fiber textures, shallow depth of field,
-      no on-image text, one consistent art direction across every shot.
+      Motion-graphics manufacturing story, 9:16, flat three-color fields,
+      grayscale context etchings, one glossy hero object cutout, huge dual-font
+      type, no camera moves, no grain.
     cost_cap_usd: 1.50
     higgsfield_upgrade: false
     dry_run_length_sec: 24
+    palette:
+      black: "#0B0B0B"
+      white: "#F7F4EC"
+      default_accent: "#C8102E"
+      accents:
+        baseball: "#C8102E"
+        apple: "#C41E3A"
+        pencil: "#D97706"
+        guitar: "#C4A35A"
+        soda: "#1D4E89"
+        can: "#1D4E89"
+    type:
+      setup_font: Inter
+      impact_font: Great Vibes
+      setup_size: 118
+      impact_size: 248
+    sfx:
+      enabled: true
+      library_index: library/sfx/index.json
+      volume: 0.34
     caption:
-      font_name: Liberation Serif
-      font_size: 62
-      primary_color: "&H00FFFFFF"
-      outline_color: "&H00000000"
-      outline: 3
-      margin_v: 320
-      alignment: 2
+      font_name: Inter
+      font_size: 78
+      primary_color: "&H00ECF4F7"
+      outline_color: "&H000B0B0B"
+      outline: 0
+      margin_v: 420
+      alignment: 8
+      spacing: 0
     pacing:
-      clip_min_sec: 1.5
-      clip_max_sec: 3.0
-      ken_burns: true
+      clip_min_sec: 1.0
+      clip_max_sec: 2.0
+      ken_burns: false
     music:
       enabled: true
-      volume: 0.22
+      volume: 0.16
       ducking: true
       library_track: cinematic_orchestral
+    finishing:
+      grain: false
+      vignette: false
+      grade: false
+      ember_overlay: false
+      end_card: false
+      beat_sec: 0.5
     visual_fallback_chain:
       - library
       - grok_imagine
