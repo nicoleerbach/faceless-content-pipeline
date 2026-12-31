@@ -262,6 +262,50 @@ class PlatformAccountConfig(BaseModel):
     description_template: str
 
 
+class ChannelCadenceConfig(BaseModel):
+    max_per_day: int = Field(default=2, ge=1, le=6)
+
+
+class ChannelSourceConfig(BaseModel):
+    strategy: Literal["reference_story", "topic_research", "document_folder", "rss", "web", "api"]
+    reference_dir: str = ""
+    path: str = ""
+    url: str = ""
+    fixture: str = ""
+
+
+class ChannelBrandingConfig(BaseModel):
+    channel_name: str
+    channel_handle: str = ""
+
+
+class ChannelSecretsConfig(BaseModel):
+    prefix: str
+    fallback_unprefixed: bool = False
+
+
+class ChannelConfig(BaseModel):
+    enabled: bool = True
+    display_name: str
+    handle: str = ""
+    niche: str
+    platforms: list[str]
+    style: str
+    voice: str
+    cost_mode: Literal["library_first", "balanced", "quality"] = "library_first"
+    cost_cap_usd: float = Field(default=1.50, ge=0)
+    count: int = Field(default=1, ge=1, le=6)
+    cadence: ChannelCadenceConfig = Field(default_factory=ChannelCadenceConfig)
+    source: ChannelSourceConfig
+    branding: ChannelBrandingConfig
+    secrets: ChannelSecretsConfig
+
+
+class ChannelsFile(BaseModel):
+    schema_version: str
+    channels: dict[str, ChannelConfig]
+
+
 class PlatformsFile(BaseModel):
     schema_version: str
     defaults: dict[str, bool] = Field(default_factory=dict)
