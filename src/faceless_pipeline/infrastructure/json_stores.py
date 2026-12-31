@@ -33,6 +33,8 @@ class JsonResearchBriefStore:
                     "score": topic.overall,
                     "rationale": topic.rationale,
                     "safety_ok": topic.safety_ok,
+                    "materials": list(topic.candidate.materials),
+                    "process_steps": list(topic.candidate.process_steps),
                     "sources": [
                         {
                             "source_id": source.source_id,
@@ -64,6 +66,8 @@ class JsonResearchBriefStore:
                 hook=item["hook"],
                 keywords=tuple(item.get("keywords") or []),
                 source=item.get("source", "unknown"),
+                materials=tuple(item.get("materials") or []),
+                process_steps=tuple(item.get("process_steps") or []),
                 sources=tuple(
                     SourceCitation(
                         source_id=source["source_id"],
@@ -105,6 +109,8 @@ class JsonPlatformScriptStore:
             "target_duration_sec": script.target_duration.seconds if script.target_duration else None,
             "word_count": script.word_count(),
             "sources": script.sources,
+            "script_mode": script.script_mode,
+            "loop_line": script.loop_line,
             "beats": [
                 {
                     "role": beat.role,
@@ -112,6 +118,8 @@ class JsonPlatformScriptStore:
                     "visual_query": beat.visual_query,
                     "source_ids": list(beat.source_ids),
                     "claim": beat.claim or beat.text,
+                    "visual_prompt": beat.visual_prompt,
+                    "shot_kind": beat.shot_kind,
                 }
                 for beat in script.beats
             ],
@@ -134,10 +142,14 @@ class JsonPlatformScriptStore:
                     visual_query=beat["visual_query"],
                     source_ids=tuple(beat.get("source_ids") or []),
                     claim=beat.get("claim") or beat["text"],
+                    visual_prompt=beat.get("visual_prompt") or "",
+                    shot_kind=beat.get("shot_kind") or "object",
                 )
                 for beat in payload["beats"]
             ],
             sources=list(payload.get("sources") or []),
+            script_mode=payload.get("script_mode") or "explainer",
+            loop_line=payload.get("loop_line") or "",
             cta=payload.get("cta", ""),
             description=payload.get("description", ""),
             hashtags=list(payload.get("hashtags") or []),

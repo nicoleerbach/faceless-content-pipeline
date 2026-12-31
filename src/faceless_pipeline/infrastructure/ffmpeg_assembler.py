@@ -15,7 +15,14 @@ class FfmpegVideoAssembler:
         normalized: list[Path] = []
         for index, shot in enumerate(timeline.shots):
             out = work / f"shot_{index:02d}.mp4"
-            _normalize_shot(shot.clip_path, out, timeline.frame.width, timeline.frame.height, shot.duration.seconds)
+            _normalize_shot(
+                shot.clip_path,
+                out,
+                timeline.frame.width,
+                timeline.frame.height,
+                shot.duration.seconds,
+                push_in=timeline.push_in,
+            )
             normalized.append(out)
 
         concat_list = work / "concat.txt"
@@ -50,12 +57,20 @@ class FfmpegVideoAssembler:
             timeline.music_volume,
             mixed_audio,
             target_duration,
+            ducking=timeline.music_ducking,
         )
 
         vf = f"scale={timeline.frame.width}:{timeline.frame.height},setsar=1"
         if timeline.captions_path and timeline.captions_path.exists():
             ass_path = work / "captions.ass"
-            _srt_to_ass(timeline.captions_path, ass_path, timeline.frame.width, timeline.frame.height)
+            _srt_to_ass(
+                timeline.captions_path,
+                ass_path,
+                timeline.frame.width,
+                timeline.frame.height,
+                font_name=timeline.caption_font,
+                kinetic=timeline.edit_template == "cinematic",
+            )
             vf = f"{vf},ass={_escape_filter_path(ass_path)}"
 
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -112,7 +127,23 @@ class FfmpegVideoAssembler:
         )
 
 
-def _normalize_shot(source: Path, destination: Path, width: int, height: int, seconds: float) -> None:
+def _normalize_shot(
+    source: Path,
+    destination: Path,
+    width: int,
+    height: int,
+    seconds: float,
+    push_in: bool = False,
+) -> None:
+    vf = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps=30"
+    if push_in:
+        frames = max(int(max(seconds, 1.0) * 30), 30)
+        vf = (
+            f"scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase,"
+            f"crop={width * 2}:{height * 2},"
+            f"zoompan=z='min(zoom+0.0007,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+            f"d={frames}:s={width}x{height}:fps=30"
+        )
     subprocess.run(
         [
             "ffmpeg",
@@ -124,7 +155,7 @@ def _normalize_shot(source: Path, destination: Path, width: int, height: int, se
             "-t",
             f"{max(seconds, 1.0):.3f}",
             "-vf",
-            f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps=30",
+            vf,
             "-an",
             "-c:v",
             "libx264",
@@ -143,8 +174,22 @@ def _mix_audio(
     volume: float,
     destination: Path,
     duration: float,
+    ducking: bool = False,
 ) -> None:
     if music and music.exists() and volume > 0:
+        if ducking:
+            mix = (
+                f"[1:a]volume={volume}[m];"
+                "[m][0:a]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=250[ducked];"
+                "[0:a][ducked]amix=inputs=2:duration=first:dropout_transition=0,"
+                f"apad=whole_dur={duration:.3f}[a]"
+            )
+        else:
+            mix = (
+                f"[1:a]volume={volume}[m];"
+                "[0:a][m]amix=inputs=2:duration=first:dropout_transition=0,"
+                f"apad=whole_dur={duration:.3f}[a]"
+            )
         subprocess.run(
             [
                 "ffmpeg",
@@ -154,11 +199,7 @@ def _mix_audio(
                 "-i",
                 str(music),
                 "-filter_complex",
-                (
-                    f"[1:a]volume={volume}[m];"
-                    "[0:a][m]amix=inputs=2:duration=first:dropout_transition=0,"
-                    f"apad=whole_dur={duration:.3f}[a]"
-                ),
+                mix,
                 "-map",
                 "[a]",
                 "-t",
@@ -205,8 +246,16 @@ def _probe_duration(path: Path) -> float:
     return float(result.stdout.strip())
 
 
-def _srt_to_ass(srt_path: Path, ass_path: Path, width: int, height: int) -> None:
+def _srt_to_ass(
+    srt_path: Path,
+    ass_path: Path,
+    width: int,
+    height: int,
+    font_name: str = "Liberation Sans",
+    kinetic: bool = False,
+) -> None:
     cues = _parse_srt(srt_path.read_text(encoding="utf-8"))
+    primary = "&H00FFFFFF"
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -216,17 +265,40 @@ PlayResY: {height}
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, \
 Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, \
 Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Liberation Sans,64,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,\
-100,0,0,1,4,0,2,60,60,280,1
+Style: Default,{font_name},62,{primary},&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,\
+100,0,0,1,3,0,2,60,60,320,1
+Style: Accent,{font_name},62,&H000000FF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,\
+100,0,0,1,3,0,2,60,60,320,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events = []
     for start, end, text in cues:
-        safe = text.replace("\n", "\\N")
-        events.append(f"Dialogue: 0,{_ass_ts(start)},{_ass_ts(end)},Default,,0,0,0,,{safe}")
+        if kinetic:
+            phrases = _phrases(text)
+            slot = max((end - start) / max(len(phrases), 1), 0.35)
+            cursor = start
+            for index, phrase in enumerate(phrases):
+                phrase_end = end if index == len(phrases) - 1 else min(end, cursor + slot)
+                style = "Accent" if index % 2 else "Default"
+                safe = phrase.replace("\n", "\\N")
+                events.append(
+                    f"Dialogue: 0,{_ass_ts(cursor)},{_ass_ts(phrase_end)},{style},,0,0,0,,{{\\fad(80,80)}}{safe}"
+                )
+                cursor = phrase_end
+        else:
+            safe = text.replace("\n", "\\N")
+            events.append(f"Dialogue: 0,{_ass_ts(start)},{_ass_ts(end)},Default,,0,0,0,,{safe}")
     ass_path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
+
+
+def _phrases(text: str) -> list[str]:
+    words = text.split()
+    if len(words) <= 3:
+        return [text]
+    mid = max(1, len(words) // 2)
+    return [" ".join(words[:mid]), " ".join(words[mid:])]
 
 
 def _parse_srt(raw: str) -> list[tuple[float, float, str]]:

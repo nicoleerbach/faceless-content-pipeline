@@ -13,6 +13,9 @@ class VisualNeed:
     duration: Duration
     tags: tuple[str, ...]
     overlay_text: str = ""
+    visual_prompt: str = ""
+    shot_kind: str = "object"
+    art_direction: str = ""
 
 
 @dataclass(frozen=True, slots=True)

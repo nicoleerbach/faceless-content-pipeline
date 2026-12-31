@@ -25,6 +25,10 @@ class Timeline:
     music_volume: float = 0.12
     min_duration_sec: float = 0.0
     max_duration_sec: float | None = None
+    edit_template: str = "standard"
+    caption_font: str = "Liberation Sans"
+    music_ducking: bool = False
+    push_in: bool = False
 
     def ensure_ready(self) -> None:
         if not self.shots:

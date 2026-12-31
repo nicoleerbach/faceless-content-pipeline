@@ -50,6 +50,8 @@ class SourceAssets:
         max_across_recent: int = 2,
         min_line_match: float = 0.34,
         visual_mode: str = "broll",
+        art_direction: str = "",
+        cost_budget=None,
     ) -> AssetPack:
         work_dir.mkdir(parents=True, exist_ok=True)
         clips_dir = work_dir / "clips"
@@ -79,11 +81,17 @@ class SourceAssets:
         for index, beat in enumerate(beats):
             query = str(beat.get("visual_query") or beat.get("text") or "abstract background")
             overlay = str(beat.get("text") or query)
+            shot_kind = str(beat.get("shot_kind") or "object")
+            if beat.get("role") == "title_card":
+                shot_kind = "title_card"
             need = VisualNeed(
                 query=query,
                 duration=per_clip,
                 tags=tuple(query.split()),
-                overlay_text=overlay if visual_mode == "labeled_diagram" else "",
+                overlay_text=overlay if visual_mode in {"labeled_diagram", "cinematic"} else "",
+                visual_prompt=str(beat.get("visual_prompt") or query),
+                shot_kind=shot_kind,
+                art_direction=art_direction,
             )
             reused = self.matcher.choose(
                 library,
@@ -120,7 +128,15 @@ class SourceAssets:
             used.add(clip.clip_id)
             used_counts[clip.clip_id] = used_counts.get(clip.clip_id, 0) + 1
             score = clip.matches(need) if clip.source != "diagram" else 1.0
-            if clip.source in {"procedural", "diagram"}:
+            generated = {
+                "procedural",
+                "diagram",
+                "cinematic_placeholder",
+                "ken_burns",
+                "higgsfield",
+                "grok_imagine",
+            }
+            if clip.clip_id in pack.generated_clip_ids and clip.source in generated:
                 score = max(score, min_line_match)
             line_scores.append(score)
             pack.clips.append(replace(clip, line_match_score=score))
@@ -153,6 +169,11 @@ class SourceAssets:
             "generated_clip_ids": pack.generated_clip_ids,
             "line_match_scores": line_scores,
             "niche": niche_id,
+            "cost": {
+                "spent_usd": getattr(cost_budget, "spent_usd", 0.0),
+                "cap_usd": getattr(cost_budget, "cap_usd", None),
+                "entries": getattr(cost_budget, "entries", []),
+            },
         }
         (work_dir / "pack.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         return pack

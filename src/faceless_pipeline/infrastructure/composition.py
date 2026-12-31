@@ -8,11 +8,18 @@ from dotenv import load_dotenv
 
 from faceless_pipeline.analytics.application.record_run import RecordRun
 from faceless_pipeline.assets.application.source_assets import SourceAssets
+from faceless_pipeline.assets.domain.cost import CostBudget
 from faceless_pipeline.config.loader import ConfigCatalog, load_catalog
 from faceless_pipeline.infrastructure.archive import (
     JsonCadenceLedger,
     JsonClipUsageLedger,
     JsonlScriptArchive,
+)
+from faceless_pipeline.infrastructure.cinematic_visuals import (
+    CinematicPlaceholderProvider,
+    GrokImagineVisualProvider,
+    HiggsfieldCinematicProvider,
+    KenBurnsVisualProvider,
 )
 from faceless_pipeline.infrastructure.ffmpeg_assembler import FfmpegVideoAssembler
 from faceless_pipeline.infrastructure.json_stores import (
@@ -28,7 +35,7 @@ from faceless_pipeline.infrastructure.llm import (
     MockTopicEvaluator,
     llm_client_from_env,
 )
-from faceless_pipeline.infrastructure.music import ProceduralMusicCatalog
+from faceless_pipeline.infrastructure.music import LibraryMusicCatalog
 from faceless_pipeline.infrastructure.research_sources import (
     RedditHarvester,
     YoutubeSearchHarvester,
@@ -37,7 +44,6 @@ from faceless_pipeline.infrastructure.similarity import TokenCosineSimilarity
 from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
 from faceless_pipeline.infrastructure.visuals import (
     DiagramVisualProvider,
-    HiggsfieldVisualProvider,
     PexelsVisualProvider,
     PixabayVisualProvider,
     ProceduralVisualProvider,
@@ -107,6 +113,10 @@ def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServi
     cadence = JsonCadenceLedger(root / catalog.pipeline.paths.runs / "cadence.jsonl")
     similarity = TokenCosineSimilarity()
     quality = catalog.pipeline.quality
+    style = catalog.style(niche.default_style)
+    budget = CostBudget(
+        cap_usd=min(style.cost_cap_usd, catalog.pipeline.providers.visuals.max_usd_per_video)
+    )
     publishers = {
         "youtube_shorts": (
             YoutubePublisher()
@@ -140,11 +150,14 @@ def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServi
             providers={
                 "pexels": PexelsVisualProvider(),
                 "pixabay": PixabayVisualProvider(),
-                "higgsfield": HiggsfieldVisualProvider(),
+                "higgsfield": HiggsfieldCinematicProvider(budget),
+                "grok_imagine": GrokImagineVisualProvider(budget),
+                "ken_burns": KenBurnsVisualProvider(budget),
+                "cinematic_placeholder": CinematicPlaceholderProvider(),
                 "procedural": ProceduralVisualProvider(),
                 "diagram": DiagramVisualProvider(),
             },
-            music=ProceduralMusicCatalog(),
+            music=LibraryMusicCatalog(root / "library" / "music"),
         ),
         render_cut=RenderMasterCut(FfmpegVideoAssembler()),
         distribute=DistributeCuts(publishers),

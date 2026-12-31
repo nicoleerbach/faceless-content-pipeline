@@ -62,7 +62,8 @@ class EdgeTtsSynthesizer:
         destination.parent.mkdir(parents=True, exist_ok=True)
         mp3_path = destination.with_suffix(".mp3")
         rate = _edge_rate(self.speaking_rate)
-        asyncio.run(_edge_save(text, voice_id, mp3_path, rate))
+        edge_voice = voice_id if "Neural" in voice_id else "en-US-GuyNeural"
+        asyncio.run(_edge_save(text, edge_voice, mp3_path, rate))
         _to_wav(mp3_path, destination)
         seconds = _media_duration(destination)
         return Voiceover(
@@ -105,6 +106,45 @@ class PiperSynthesizer:
             path=destination,
             duration=Duration(max(seconds, 1.0)),
             provider="piper",
+            voice_id=voice_id,
+        )
+
+
+class XaiTtsSynthesizer:
+    def __init__(self, api_key: str, speaking_rate: float = 0.88) -> None:
+        self.api_key = api_key
+        self.speaking_rate = speaking_rate
+
+    def synthesize(
+        self,
+        *,
+        text: str,
+        voice_id: str,
+        destination: Path,
+        target_duration: Duration,
+    ) -> Voiceover:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        spoken = text.replace(". ", ". [pause] ")
+        response = httpx.post(
+            "https://api.x.ai/v1/tts",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json={
+                "text": spoken,
+                "voice_id": voice_id or "rex",
+                "language": "en",
+                "speed": max(0.7, min(self.speaking_rate, 1.5)),
+            },
+            timeout=60.0,
+        )
+        response.raise_for_status()
+        audio_path = destination.with_suffix(".mp3")
+        audio_path.write_bytes(response.content)
+        _to_wav(audio_path, destination)
+        seconds = _media_duration(destination)
+        return Voiceover(
+            path=destination,
+            duration=Duration(max(seconds, 1.0)),
+            provider="xai_tts",
             voice_id=voice_id,
         )
 
@@ -180,6 +220,13 @@ def synthesizer_for_voice(voice: VoiceConfig, *, allow_mock_fallback: bool = Tru
 
     adapters: list[tuple[str, object]] = []
     provider = forced or voice.provider
+    if provider == "xai_tts":
+        api_key = os.getenv("XAI_API_KEY", "").strip()
+        if api_key:
+            adapters.append(("xai_tts", XaiTtsSynthesizer(api_key, speaking_rate=voice.speaking_rate)))
+        else:
+            logger.warning("Voice requests xAI TTS but XAI_API_KEY is missing; using free TTS")
+            provider = "edge_tts"
     if provider == "elevenlabs":
         api_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
         if api_key:
@@ -191,7 +238,7 @@ def synthesizer_for_voice(voice: VoiceConfig, *, allow_mock_fallback: bool = Tru
         model = Path(os.getenv("PIPER_MODEL", voice.piper_model or ""))
         if model and str(model) != ".":
             adapters.append(("piper", PiperSynthesizer(model)))
-    if provider in {"edge_tts", "elevenlabs", "piper"} or not adapters:
+    if provider in {"edge_tts", "elevenlabs", "piper", "xai_tts"} or not adapters:
         adapters.append(("edge_tts", EdgeTtsSynthesizer(speaking_rate=voice.speaking_rate)))
     if allow_mock_fallback:
         adapters.append(

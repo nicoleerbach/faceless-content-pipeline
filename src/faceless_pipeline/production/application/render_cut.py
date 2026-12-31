@@ -24,6 +24,10 @@ class RenderMasterCut:
         destination_dir.mkdir(parents=True, exist_ok=True)
         timeline = timeline_from_pack(pack_payload, spec, platform_id)
         timeline.music_volume = style.music.volume if style.music.enabled else 0.0
+        timeline.edit_template = style.edit_template
+        timeline.caption_font = style.caption.font_name
+        timeline.music_ducking = style.music.ducking
+        timeline.push_in = style.pacing.ken_burns
         timeline.ensure_ready()
         video_path = destination_dir / f"{platform_id}.{spec.container}"
         thumbnail = destination_dir / f"{platform_id}.jpg"
