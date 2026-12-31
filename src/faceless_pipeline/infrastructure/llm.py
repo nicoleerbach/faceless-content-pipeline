@@ -170,31 +170,70 @@ class MockMadeComposer:
         if not 3 <= len(opening.split()) <= 8:
             opening = "Watch this object take shape."
         lines = [
-            ("opening", opening, "macro", f"{query} finished object macro hero shot"),
-            ("materials", f"Raw {query} materials wait ready.", "macro", f"{query} raw materials close-up"),
-            ("process", f"First the {query} core forms.", "slowmo", f"{query} core forming slow motion"),
-            ("process", f"Then {query} layers lock tight.", "slowmo", f"{query} forming machine macro"),
-            ("process", f"The {query} shell is sealed.", "macro", f"{query} sealing and finishing"),
-            ("surprise", f"One {query} detail changes everything.", "macro", f"{query} cutaway interior"),
-            ("in_use", f"Now the {query} meets use.", "wide", f"{query} object in use"),
-            ("loop", opening, "macro", f"{query} opening reprise"),
+            ("opening", opening, "white", "drop", "none", None, f"{query} botanical etching"),
+            (
+                "materials",
+                f"Raw {query} materials wait ready.",
+                "accent",
+                "slide",
+                "circle",
+                None,
+                f"{query} raw materials",
+            ),
+            (
+                "process",
+                f"First the {query} core forms.",
+                "black",
+                "pop",
+                "circle",
+                None,
+                f"{query} core factory etching",
+            ),
+            (
+                "process",
+                f"Then {query} layers lock tight.",
+                "white",
+                "rise",
+                "none",
+                None,
+                f"{query} yarn winding etching",
+            ),
+            ("process", f"The {query} shell is sealed.", "accent", "drop", "grid", None, f"{query} cover stitching"),
+            (
+                "surprise",
+                f"One {query} detail changes everything.",
+                "black",
+                "pop",
+                "counter",
+                108,
+                f"{query} stitch diagram",
+            ),
+            ("in_use", f"Now the {query} meets use.", "white", "slide", "grid", None, f"{query} in play"),
+            ("loop", opening, "accent", "drop", "circle", None, f"{query} opening reprise"),
         ]
-        lines = [
-            (role, text if 3 <= len(text.split()) <= 8 else " ".join(text.split()[:8]), kind, visual)
-            for role, text, kind, visual in lines
-        ]
-        beats = [
-            ScriptBeat(
-                role=role,
-                text=text,
-                visual_query=visual,
-                source_ids=source_ids,
-                claim=snippet,
-                visual_prompt=f"{art_direction} {visual}".strip(),
-                shot_kind=kind,
+        beats = []
+        for role, text, background, motion, graphic, counter, context in lines:
+            clipped = text if 3 <= len(text.split()) <= 8 else " ".join(text.split()[:8])
+            words = clipped.split()
+            beats.append(
+                ScriptBeat(
+                    role=role,
+                    text=clipped,
+                    visual_query=context,
+                    source_ids=source_ids,
+                    claim=snippet,
+                    visual_prompt=f"{art_direction} grayscale {context}".strip(),
+                    shot_kind="hero",
+                    background=background,
+                    hero_object=query,
+                    context_prompt=f"vintage grayscale etching of {context}",
+                    graphic=graphic,
+                    impact_word=words[-1].strip("."),
+                    motion=motion,
+                    text_chunks=(clipped,),
+                    counter_value=counter,
+                )
             )
-            for role, text, kind, visual in lines
-        ]
         return PlatformScript(
             platform_id=PlatformId(platform_id),
             topic_id=TopicId(slugify(topic_title)),
@@ -441,6 +480,14 @@ class LlmScriptComposer:
                 claim=str(beat.get("claim") or beat["text"]),
                 visual_prompt=str(beat.get("visual_prompt") or ""),
                 shot_kind=str(beat.get("shot_kind") or "object"),
+                background=str(beat.get("background") or ""),
+                hero_object=str(beat.get("hero_object") or ""),
+                context_prompt=str(beat.get("context_prompt") or ""),
+                graphic=str(beat.get("graphic") or "none"),
+                impact_word=str(beat.get("impact_word") or ""),
+                motion=str(beat.get("motion") or "pop"),
+                text_chunks=tuple(beat.get("text_chunks") or []),
+                counter_value=beat.get("counter_value"),
             )
             for beat in data.get("beats", [])
         ]

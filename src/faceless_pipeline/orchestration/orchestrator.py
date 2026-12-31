@@ -37,6 +37,7 @@ from faceless_pipeline.scripting.application.acl import topic_from_brief_payload
 from faceless_pipeline.shared_kernel.errors import QualityGateFailed
 from faceless_pipeline.shared_kernel.identity import NicheId, RunId
 from faceless_pipeline.shared_kernel.media import Duration
+from faceless_pipeline.shared_kernel.palette import lock_palette
 
 logger = logging.getLogger(__name__)
 
@@ -218,6 +219,16 @@ class PipelineOrchestrator:
             selected_title=selected.candidate.title,
             topic_count=len(brief.topics),
         )
+        style = self.catalog.style(handoff.style)
+        locked = lock_palette(
+            topic_title=selected.candidate.title,
+            keywords=list(selected.candidate.keywords),
+            black=style.palette.black,
+            white=style.palette.white,
+            default_accent=style.palette.default_accent,
+            accents=style.palette.accents,
+        )
+        handoff.palette = locked.as_dict()
         handoff.status = "research_complete"
         store.write(handoff)
         logger.info("Research selected '%s'", selected.candidate.title)
@@ -295,6 +306,7 @@ class PipelineOrchestrator:
             min_line_match=self.catalog.pipeline.quality.min_line_match_score,
             visual_mode=style.visual_mode,
             art_direction=style.art_direction,
+            palette=handoff.palette,
         )
         pack_path = run_dir / "assets" / "pack.json"
         handoff.assets = AssetHandoff(

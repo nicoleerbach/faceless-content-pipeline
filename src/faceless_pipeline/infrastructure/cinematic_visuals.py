@@ -7,11 +7,12 @@ import time
 from pathlib import Path
 
 import httpx
-from PIL import Image, ImageDraw, ImageFont
 
 from faceless_pipeline.assets.domain.cost import CostBudget
 from faceless_pipeline.assets.domain.model import BrollClip, VisualNeed
+from faceless_pipeline.infrastructure.motion_graphics import paint_context_plate, paint_hero_cutout
 from faceless_pipeline.shared_kernel.media import Duration, FrameSize
+from faceless_pipeline.shared_kernel.palette import PaletteLock
 
 
 class CinematicPlaceholderProvider:
@@ -22,11 +23,14 @@ class CinematicPlaceholderProvider:
     def acquire(self, need: VisualNeed, destination_dir: Path, frame: FrameSize) -> BrollClip | None:
         destination_dir.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha1(f"{need.query}|{need.shot_kind}|{need.overlay_text}".encode()).hexdigest()[:10]
-        image_path = destination_dir / f"cine_{digest}.png"
         video_path = destination_dir / f"cine_{digest}.mp4"
-        _paint_still(image_path, frame, need)
-        seconds = max(need.duration.seconds, 1.5)
-        _ken_burns(image_path, video_path, frame, seconds)
+        palette = PaletteLock(black="#0B0B0B", white="#F7F4EC", accent="#C8102E", accent_name="default")
+        hero_path = destination_dir / f"hero_{digest}.png"
+        context_path = destination_dir / f"context_{digest}.png"
+        paint_hero_cutout(hero_path, need.query, palette)
+        paint_context_plate(context_path, need.visual_prompt or need.query, frame)
+        seconds = max(need.duration.seconds, 1.0)
+        _still_clip(hero_path, video_path, frame, seconds, palette.white)
         return BrollClip(
             clip_id=f"cine-{digest}",
             path=video_path,
@@ -171,47 +175,19 @@ class HiggsfieldCinematicProvider:
         )
 
 
-def _paint_still(path: Path, frame: FrameSize, need: VisualNeed) -> None:
-    if need.shot_kind == "title_card":
-        image = Image.new("RGB", (frame.width, frame.height), "#C1121F")
-        draw = ImageDraw.Draw(image)
-        font = _font(72)
-        text = need.overlay_text or need.query
-        draw.multiline_text((90, frame.height // 2 - 40), text, fill="#FFFFFF", font=font, spacing=10)
-        image.save(path)
-        return
-    palette = {
-        "object": "#1A1D22",
-        "wireframe": "#10161C",
-        "portrait": "#1C1412",
-        "wide": "#0C1218",
-        "motion_graphic": "#141018",
-    }
-    image = Image.new("RGB", (frame.width, frame.height), palette.get(need.shot_kind, "#121418"))
-    draw = ImageDraw.Draw(image)
-    draw.ellipse((240, 620, 840, 1220), outline="#C0C6CE", width=10)
-    draw.rectangle((180, 1280, 900, 1320), fill="#8A9098")
-    label = (need.overlay_text or need.query or "object")[:42]
-    draw.text((120, 180), label, fill="#E8E4DC", font=_font(48))
-    image.save(path)
-
-
-def _ken_burns(image_path: Path, video_path: Path, frame: FrameSize, seconds: float) -> None:
-    frames = max(int(seconds * 30), 30)
+def _still_clip(image_path: Path, video_path: Path, frame: FrameSize, seconds: float, background: str) -> None:
     subprocess.run(
         [
             "ffmpeg",
             "-y",
-            "-loop",
-            "1",
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=c={background}:s={frame.width}x{frame.height}:d={seconds:.3f}:r=30",
             "-i",
             str(image_path),
-            "-vf",
-            (
-                f"scale={frame.width * 2}:{frame.height * 2},"
-                f"zoompan=z='min(zoom+0.0008,1.08)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-                f"d={frames}:s={frame.width}x{frame.height}:fps=30"
-            ),
+            "-filter_complex",
+            "overlay=(W-w)/2:(H-h)/2",
             "-t",
             f"{seconds:.3f}",
             "-c:v",
@@ -225,11 +201,8 @@ def _ken_burns(image_path: Path, video_path: Path, frame: FrameSize, seconds: fl
     )
 
 
-def _font(size: int):
-    try:
-        return ImageFont.truetype("/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf", size)
-    except OSError:
-        return ImageFont.load_default()
+def _ken_burns(image_path: Path, video_path: Path, frame: FrameSize, seconds: float) -> None:
+    _still_clip(image_path, video_path, frame, seconds, "#F7F4EC")
 
 
 def _grok_image(api_key: str, need: VisualNeed) -> str | None:

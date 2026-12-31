@@ -19,6 +19,14 @@ def test_catalog_loads_example_niches_and_platform_specs(repo_root):
     assert catalog.style("cinematic_story").cost_cap_usd == 1.50
     assert catalog.style("cinematic_story").higgsfield_upgrade is False
     assert catalog.style("cinematic_story").visual_fallback_chain[1] == "grok_imagine"
+    assert catalog.style("cinematic_story").caption.font_name == "Inter"
+    assert catalog.style("cinematic_story").accent_color == "#C8102E"
+    assert catalog.style("cinematic_story").palette.accents["baseball"] == "#C8102E"
+    assert catalog.style("cinematic_story").finishing.grain is False
+    assert catalog.style("cinematic_story").pacing.ken_burns is False
+    assert catalog.style("cinematic_story").cost_cap_usd == 1.50
+    assert (repo_root / "assets" / "fonts" / "GreatVibes-Regular.ttf").exists()
+    assert (repo_root / "assets" / "fonts" / "Inter-Regular.ttf").exists()
     assert catalog.pipeline.providers.visuals.max_usd_per_video == 1.50
     assert catalog.voice("narrator_dramatic").provider == "xai_tts"
     assert catalog.pipeline.cadence.max_shorts_per_day == 2

@@ -31,6 +31,14 @@ class ScriptBeat:
     claim: str = ""
     visual_prompt: str = ""
     shot_kind: str = "object"
+    background: str = ""
+    hero_object: str = ""
+    context_prompt: str = ""
+    graphic: str = "none"
+    impact_word: str = ""
+    motion: str = "pop"
+    text_chunks: tuple[str, ...] = ()
+    counter_value: int | None = None
 
     def __post_init__(self) -> None:
         allowed = {

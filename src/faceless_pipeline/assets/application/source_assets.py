@@ -52,6 +52,7 @@ class SourceAssets:
         visual_mode: str = "broll",
         art_direction: str = "",
         cost_budget=None,
+        palette: dict[str, str] | None = None,
     ) -> AssetPack:
         work_dir.mkdir(parents=True, exist_ok=True)
         clips_dir = work_dir / "clips"
@@ -67,6 +68,8 @@ class SourceAssets:
         captions = _captions_from_beats(script.beats, voiceover.duration.seconds)
         captions_path = work_dir / "captions.srt"
         captions_path.write_text(_to_srt(captions), encoding="utf-8")
+        alignment_path = voiceover.path.with_suffix(".words.json")
+        title_card_windows = _title_card_windows(script.beats, voiceover.duration.seconds)
 
         library = self.library_repo.load()
         frame = FrameSize(spec.width, spec.height)
@@ -152,6 +155,10 @@ class SourceAssets:
         manifest = {
             "voiceover_path": str(voiceover.path),
             "captions_path": str(captions_path),
+            "alignment_path": str(alignment_path) if alignment_path.exists() else None,
+            "title_card_windows": title_card_windows,
+            "palette": palette or {},
+            "scenes": _scenes_from_beats(beats, pack.clips),
             "music_path": str(pack.music.path) if pack.music and pack.music.path else None,
             "clips": [
                 {
@@ -162,8 +169,12 @@ class SourceAssets:
                     "duration_sec": clip.duration.seconds,
                     "realistic_ai": clip.realistic_ai,
                     "line_match_score": clip.line_match_score,
+                    "shot_kind": str(beats[index].get("shot_kind") or "object")
+                    if index < len(beats)
+                    else "object",
+                    "role": str(beats[index].get("role") or "") if index < len(beats) else "",
                 }
-                for clip in pack.clips
+                for index, clip in enumerate(pack.clips)
             ],
             "reused_clip_ids": pack.reused_clip_ids,
             "generated_clip_ids": pack.generated_clip_ids,
@@ -227,6 +238,51 @@ def _captions_from_beats(beats: list[dict], duration: float) -> list[CaptionCue]
         cues.append(CaptionCue(start=cursor, end=end, text=text))
         cursor = end
     return cues
+
+
+def _scenes_from_beats(beats: list[dict], clips: list) -> list[dict]:
+    scenes = []
+    for index, beat in enumerate(beats):
+        clip = clips[index] if index < len(clips) else None
+        hero_path = ""
+        context_path = ""
+        if clip is not None:
+            stem = Path(clip.path).stem
+            digest = stem.split("_")[-1]
+            hero = Path(clip.path).with_name(f"hero_{digest}.png")
+            context = Path(clip.path).with_name(f"context_{digest}.png")
+            hero_path = str(hero) if hero.exists() else ""
+            context_path = str(context) if context.exists() else ""
+        scenes.append(
+            {
+                "role": beat.get("role"),
+                "text": beat.get("text"),
+                "background": beat.get("background") or "white",
+                "hero_object": beat.get("hero_object") or beat.get("visual_query") or "object",
+                "context_prompt": beat.get("context_prompt") or beat.get("visual_prompt") or "",
+                "graphic": beat.get("graphic") or "none",
+                "impact_word": beat.get("impact_word") or "",
+                "motion": beat.get("motion") or "pop",
+                "text_chunks": list(beat.get("text_chunks") or []),
+                "counter_value": beat.get("counter_value"),
+                "hero_path": hero_path,
+                "context_path": context_path,
+                "hero_source": clip.source if clip is not None else "",
+            }
+        )
+    return scenes
+
+
+def _title_card_windows(beats: list[dict], duration: float) -> list[list[float]]:
+    spoken = [beat for beat in beats if str(beat.get("text", "")).strip()]
+    if not spoken:
+        return []
+    slot = duration / len(spoken)
+    windows = []
+    for index, beat in enumerate(spoken):
+        if beat.get("role") == "title_card" or beat.get("shot_kind") == "title_card":
+            windows.append([index * slot, min(duration, (index + 1) * slot)])
+    return windows
 
 
 def _to_srt(cues: list[CaptionCue]) -> str:

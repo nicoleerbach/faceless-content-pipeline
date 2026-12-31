@@ -49,6 +49,9 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     assert roles[-1] == "loop"
     assert 3 <= roles.count("process") <= 5
     assert "materials" in roles and "surprise" in roles and "in_use" in roles
+    assert script["beats"][0]["background"] in {"accent", "black", "white"}
+    assert script["beats"][0]["impact_word"]
+    assert script["beats"][0]["motion"] in {"drop", "rise", "slide", "pop"}
     brief = json.loads(Path(document.research.brief_path).read_text(encoding="utf-8"))
     selected = next(topic for topic in brief["topics"] if topic["topic_id"] == brief["selected_topic_id"])
     assert selected["sources"]
@@ -56,13 +59,16 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     assert selected["process_steps"]
     pack = json.loads(Path(document.assets.pack_path).read_text(encoding="utf-8"))
     assert any(clip["source"] == "cinematic_placeholder" for clip in pack["clips"])
+    assert document.palette["accent_name"] == "baseball"
+    assert pack["palette"]["accent"] == "#C8102E"
+    assert pack["scenes"][0]["graphic"] in {"none", "circle", "grid", "counter"}
 
 
 def _copy_runtime_tree(source: Path, destination: Path) -> None:
     import shutil
 
     destination.mkdir(parents=True)
-    for name in ("configs", "prompts", "library"):
+    for name in ("configs", "prompts", "library", "assets"):
         shutil.copytree(source / name, destination / name)
     (destination / "runs").mkdir()
     (destination / "docs").mkdir()

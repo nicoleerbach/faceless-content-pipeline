@@ -9,6 +9,7 @@ from faceless_pipeline.quality.domain.services import FactSupportPolicy, Novelty
 from faceless_pipeline.scripting.application.acl import ScriptingTopic
 from faceless_pipeline.scripting.domain.model import PlatformScript, WordBudget
 from faceless_pipeline.scripting.domain.ports import PlatformScriptStore, ScriptComposer
+from faceless_pipeline.scripting.domain.scene_plan import ScenePlanService
 from faceless_pipeline.scripting.domain.services import ScriptConstraintService
 from faceless_pipeline.shared_kernel.errors import QualityGateFailed
 from faceless_pipeline.shared_kernel.media import Duration
@@ -36,6 +37,7 @@ class WritePlatformScripts:
         self.regenerate_attempts = regenerate_attempts
         self.facts = FactSupportPolicy()
         self.novelty = NoveltyPolicy()
+        self.scene_plan = ScenePlanService()
 
     def execute(
         self,
@@ -139,6 +141,8 @@ class WritePlatformScripts:
             )
             script.sources = source_payload
             script.script_mode = niche.script.mode
+            hero = topic.keywords[0] if topic.keywords else topic.title
+            script = self.scene_plan.complete(script, hero_object=hero)
             self.constraints.validate(script, budget, title_max)
             if self.similarity is None:
                 return script

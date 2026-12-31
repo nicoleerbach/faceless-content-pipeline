@@ -91,6 +91,7 @@ class HandoffDocument(BaseModel):
     analytics: AnalyticsHandoff | None = None
     quality: QualityHandoff | None = None
     review_mode: bool = False
+    palette: dict[str, str] = Field(default_factory=dict)
     errors: list[str] = Field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:

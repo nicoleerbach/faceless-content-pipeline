@@ -3,8 +3,13 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from faceless_pipeline.infrastructure.brand_frames import fonts_dir, paint_end_card
+from faceless_pipeline.infrastructure.kinetic_captions import load_alignment, parse_srt, write_kinetic_ass
+from faceless_pipeline.infrastructure.motion_graphics import render_motion_picture
+from faceless_pipeline.infrastructure.sfx import SfxLibrary, mix_sfx
 from faceless_pipeline.production.domain.model import MasterCut, Timeline
-from faceless_pipeline.shared_kernel.media import Duration
+from faceless_pipeline.shared_kernel.media import Duration, FrameSize
+from faceless_pipeline.shared_kernel.palette import PaletteLock
 
 
 class FfmpegVideoAssembler:
@@ -12,18 +17,39 @@ class FfmpegVideoAssembler:
         timeline.ensure_ready()
         work = destination.parent / "ffmpeg_work"
         work.mkdir(parents=True, exist_ok=True)
+        cinematic = timeline.edit_template == "cinematic"
+        if cinematic and timeline.scenes:
+            return _render_motion_cut(timeline, destination, thumbnail, work)
         normalized: list[Path] = []
         for index, shot in enumerate(timeline.shots):
             out = work / f"shot_{index:02d}.mp4"
+            seconds = shot.duration.seconds
+            if cinematic:
+                seconds = _snap_to_beat(seconds, timeline.beat_sec)
             _normalize_shot(
                 shot.clip_path,
                 out,
                 timeline.frame.width,
                 timeline.frame.height,
-                shot.duration.seconds,
+                seconds,
                 push_in=timeline.push_in,
+                pan=cinematic and index % 2 == 1,
             )
             normalized.append(out)
+
+        if cinematic and timeline.end_card:
+            end_still = work / "end_card.png"
+            end_clip = work / "end_card.mp4"
+            paint_end_card(end_still, FrameSize(timeline.frame.width, timeline.frame.height))
+            _normalize_shot(
+                end_still,
+                end_clip,
+                timeline.frame.width,
+                timeline.frame.height,
+                1.2,
+                push_in=True,
+            )
+            normalized.append(end_clip)
 
         concat_list = work / "concat.txt"
         concat_list.write_text("".join(f"file '{path.resolve()}'\n" for path in normalized), encoding="utf-8")
@@ -47,7 +73,8 @@ class FfmpegVideoAssembler:
         )
 
         voice_duration = _probe_duration(timeline.voiceover_path)
-        target_duration = max(voice_duration, timeline.min_duration_sec)
+        picture_duration = _probe_duration(silent_video)
+        target_duration = max(voice_duration, timeline.min_duration_sec, picture_duration if cinematic else 0.0)
         if timeline.max_duration_sec is not None:
             target_duration = min(target_duration, timeline.max_duration_sec)
         mixed_audio = work / "mix.wav"
@@ -60,32 +87,70 @@ class FfmpegVideoAssembler:
             ducking=timeline.music_ducking,
         )
 
-        vf = f"scale={timeline.frame.width}:{timeline.frame.height},setsar=1"
+        vf_parts = [f"scale={timeline.frame.width}:{timeline.frame.height}", "setsar=1"]
+        if cinematic and timeline.finishing_grade:
+            vf_parts.append("eq=contrast=1.06:saturation=0.90:gamma=1.03:brightness=-0.015")
+            vf_parts.append("colorbalance=rs=0.05:gs=0.01:bs=-0.04")
+        if cinematic and timeline.finishing_vignette:
+            vf_parts.append("vignette=PI/4.6")
+        if cinematic and timeline.finishing_grain:
+            vf_parts.append("noise=alls=6:allf=t+u")
+
+        overlay_path = None
+        if cinematic and timeline.ember_overlay:
+            overlay_path = work / "embers.mp4"
+            _write_ember_overlay(overlay_path, timeline.frame.width, timeline.frame.height, target_duration)
+
         if timeline.captions_path and timeline.captions_path.exists():
             ass_path = work / "captions.ass"
-            _srt_to_ass(
-                timeline.captions_path,
-                ass_path,
-                timeline.frame.width,
-                timeline.frame.height,
-                font_name=timeline.caption_font,
-                kinetic=timeline.edit_template == "cinematic",
-            )
-            vf = f"{vf},ass={_escape_filter_path(ass_path)}"
+            if cinematic:
+                write_kinetic_ass(
+                    destination=ass_path,
+                    width=timeline.frame.width,
+                    height=timeline.frame.height,
+                    font_name=timeline.caption_font,
+                    font_size=timeline.caption_size,
+                    margin_v=timeline.caption_margin_v,
+                    spacing=timeline.caption_spacing,
+                    primary=timeline.caption_primary,
+                    outline=timeline.caption_outline,
+                    accent_hex=timeline.accent_color,
+                    text_hex=timeline.text_color,
+                    cues=parse_srt(timeline.captions_path.read_text(encoding="utf-8")),
+                    alignment=load_alignment(timeline.alignment_path),
+                    hidden_windows=timeline.title_card_windows,
+                )
+            else:
+                _srt_to_ass(
+                    timeline.captions_path,
+                    ass_path,
+                    timeline.frame.width,
+                    timeline.frame.height,
+                    font_name=timeline.caption_font,
+                )
+            ass_filter = f"ass={_escape_filter_path(ass_path)}"
+            font_root = fonts_dir(timeline.fonts_dir)
+            if font_root.exists():
+                ass_filter += f":fontsdir={_escape_filter_path(font_root)}"
+            vf_parts.append(ass_filter)
 
         destination.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(
+        command = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(silent_video), "-i", str(mixed_audio)]
+        if overlay_path is not None:
+            command.extend(["-stream_loop", "-1", "-i", str(overlay_path)])
+            graph = (
+                f"[0:v]{','.join(vf_parts[:-1] if vf_parts[-1].startswith('ass=') else vf_parts)}[base];"
+                "[base][2:v]blend=all_mode=addition:all_opacity=0.16[lit]"
+            )
+            if vf_parts[-1].startswith("ass="):
+                graph += f";[lit]{vf_parts[-1]}[v]"
+            else:
+                graph += ";[lit]null[v]"
+            command.extend(["-filter_complex", graph, "-map", "[v]", "-map", "1:a"])
+        else:
+            command.extend(["-vf", ",".join(vf_parts), "-map", "0:v", "-map", "1:a"])
+        command.extend(
             [
-                "ffmpeg",
-                "-y",
-                "-stream_loop",
-                "-1",
-                "-i",
-                str(silent_video),
-                "-i",
-                str(mixed_audio),
-                "-vf",
-                vf,
                 "-t",
                 f"{target_duration:.3f}",
                 "-c:v",
@@ -98,10 +163,9 @@ class FfmpegVideoAssembler:
                 "-movflags",
                 "+faststart",
                 str(destination),
-            ],
-            check=True,
-            capture_output=True,
+            ]
         )
+        subprocess.run(command, check=True, capture_output=True)
         subprocess.run(
             [
                 "ffmpeg",
@@ -109,7 +173,7 @@ class FfmpegVideoAssembler:
                 "-i",
                 str(destination),
                 "-ss",
-                "0.4",
+                "1.2",
                 "-frames:v",
                 "1",
                 str(thumbnail),
@@ -127,6 +191,92 @@ class FfmpegVideoAssembler:
         )
 
 
+def _render_motion_cut(timeline: Timeline, destination: Path, thumbnail: Path, work: Path) -> MasterCut:
+    voice_duration = _probe_duration(timeline.voiceover_path)
+    target_duration = max(voice_duration, timeline.min_duration_sec)
+    if timeline.max_duration_sec is not None:
+        target_duration = min(target_duration, timeline.max_duration_sec)
+    palette = PaletteLock(
+        black=timeline.palette.get("black", timeline.background_color),
+        white=timeline.palette.get("white", timeline.text_color),
+        accent=timeline.palette.get("accent", timeline.accent_color),
+        accent_name=timeline.palette.get("accent_name", "default"),
+    )
+    picture = work / "motion.mp4"
+    events = render_motion_picture(
+        scenes=timeline.scenes,
+        palette=palette,
+        frame=timeline.frame,
+        duration=target_duration,
+        destination=picture,
+        fonts=timeline.fonts_dir,
+        alignment=load_alignment(timeline.alignment_path),
+    )
+    mixed_audio = work / "mix.wav"
+    _mix_audio(
+        timeline.voiceover_path,
+        timeline.music_path,
+        timeline.music_volume,
+        mixed_audio,
+        target_duration,
+        ducking=timeline.music_ducking,
+    )
+    final_audio = mixed_audio
+    if timeline.sfx_enabled:
+        library = SfxLibrary(timeline.sfx_index or Path("library/sfx/index.json"))
+        effects = library.ensure(work / "sfx")
+        final_audio = work / "mix_sfx.wav"
+        mix_sfx(mixed_audio, events, effects, final_audio, timeline.sfx_volume)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(picture),
+            "-i",
+            str(final_audio),
+            "-t",
+            f"{target_duration:.3f}",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
+            "-movflags",
+            "+faststart",
+            str(destination),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(destination),
+            "-ss",
+            "1.0",
+            "-frames:v",
+            "1",
+            str(thumbnail),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    duration = _probe_duration(destination)
+    return MasterCut(
+        platform_id=timeline.platform_id,
+        video_path=destination,
+        thumbnail_path=thumbnail,
+        duration=Duration(max(duration, 1.0)),
+        frame=timeline.frame,
+    )
+
+
 def _normalize_shot(
     source: Path,
     destination: Path,
@@ -134,15 +284,25 @@ def _normalize_shot(
     height: int,
     seconds: float,
     push_in: bool = False,
+    pan: bool = False,
 ) -> None:
     vf = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1,fps=30"
     if push_in:
         frames = max(int(max(seconds, 1.0) * 30), 30)
+        if pan:
+            motion = (
+                f"zoompan=z='1.08':x='(iw-iw/zoom)*on/{frames}':"
+                f"y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps=30"
+            )
+        else:
+            motion = (
+                f"zoompan=z='min(zoom+0.0007,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+                f"d={frames}:s={width}x{height}:fps=30"
+            )
         vf = (
             f"scale={width * 2}:{height * 2}:force_original_aspect_ratio=increase,"
             f"crop={width * 2}:{height * 2},"
-            f"zoompan=z='min(zoom+0.0007,1.06)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-            f"d={frames}:s={width}x{height}:fps=30"
+            f"{motion}"
         )
     subprocess.run(
         [
@@ -196,6 +356,8 @@ def _mix_audio(
                 "-y",
                 "-i",
                 str(voice),
+                "-stream_loop",
+                "-1",
                 "-i",
                 str(music),
                 "-filter_complex",
@@ -227,6 +389,33 @@ def _mix_audio(
     )
 
 
+def _write_ember_overlay(path: Path, width: int, height: int, duration: float) -> None:
+    # Sparse warm sparks on black, later added at low opacity.
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            f"color=c=black:s={width}x{height}:d={max(duration, 1.0):.3f}:r=30",
+            "-vf",
+            "geq=r='if(lt(mod(X*13+Y*7+N*3,97),2),180,0)':"
+            "g='if(lt(mod(X*13+Y*7+N*3,97),2),70,0)':"
+            "b='if(lt(mod(X*13+Y*7+N*3,97),2),12,0)'",
+            "-t",
+            f"{max(duration, 1.0):.3f}",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            str(path),
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+
 def _probe_duration(path: Path) -> float:
     result = subprocess.run(
         [
@@ -252,10 +441,8 @@ def _srt_to_ass(
     width: int,
     height: int,
     font_name: str = "Liberation Sans",
-    kinetic: bool = False,
 ) -> None:
-    cues = _parse_srt(srt_path.read_text(encoding="utf-8"))
-    primary = "&H00FFFFFF"
+    cues = parse_srt(srt_path.read_text(encoding="utf-8"))
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -265,9 +452,7 @@ PlayResY: {height}
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, \
 Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, \
 Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,{font_name},62,{primary},&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,\
-100,0,0,1,3,0,2,60,60,320,1
-Style: Accent,{font_name},62,&H000000FF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,\
+Style: Default,{font_name},62,&H00FFFFFF,&H000000FF,&H00000000,&H64000000,-1,0,0,0,100,\
 100,0,0,1,3,0,2,60,60,320,1
 
 [Events]
@@ -275,47 +460,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     events = []
     for start, end, text in cues:
-        if kinetic:
-            phrases = _phrases(text)
-            slot = max((end - start) / max(len(phrases), 1), 0.35)
-            cursor = start
-            for index, phrase in enumerate(phrases):
-                phrase_end = end if index == len(phrases) - 1 else min(end, cursor + slot)
-                style = "Accent" if index % 2 else "Default"
-                safe = phrase.replace("\n", "\\N")
-                events.append(
-                    f"Dialogue: 0,{_ass_ts(cursor)},{_ass_ts(phrase_end)},{style},,0,0,0,,{{\\fad(80,80)}}{safe}"
-                )
-                cursor = phrase_end
-        else:
-            safe = text.replace("\n", "\\N")
-            events.append(f"Dialogue: 0,{_ass_ts(start)},{_ass_ts(end)},Default,,0,0,0,,{safe}")
+        safe = text.replace("\n", "\\N")
+        events.append(f"Dialogue: 0,{_ass_ts(start)},{_ass_ts(end)},Default,,0,0,0,,{safe}")
     ass_path.write_text(header + "\n".join(events) + "\n", encoding="utf-8")
-
-
-def _phrases(text: str) -> list[str]:
-    words = text.split()
-    if len(words) <= 3:
-        return [text]
-    mid = max(1, len(words) // 2)
-    return [" ".join(words[:mid]), " ".join(words[mid:])]
-
-
-def _parse_srt(raw: str) -> list[tuple[float, float, str]]:
-    blocks = [block.strip() for block in raw.split("\n\n") if block.strip()]
-    cues = []
-    for block in blocks:
-        lines = block.splitlines()
-        if len(lines) < 3:
-            continue
-        start_raw, end_raw = [part.strip() for part in lines[1].split("-->")]
-        cues.append((_srt_seconds(start_raw), _srt_seconds(end_raw), " ".join(lines[2:])))
-    return cues
-
-
-def _srt_seconds(stamp: str) -> float:
-    hours, minutes, rest = stamp.replace(",", ".").split(":")
-    return int(hours) * 3600 + int(minutes) * 60 + float(rest)
 
 
 def _ass_ts(seconds: float) -> str:
@@ -323,6 +470,13 @@ def _ass_ts(seconds: float) -> str:
     minutes = int((seconds % 3600) // 60)
     secs = seconds % 60
     return f"{hours}:{minutes:02d}:{secs:05.2f}"
+
+
+def _snap_to_beat(seconds: float, beat_sec: float) -> float:
+    if beat_sec <= 0:
+        return seconds
+    snapped = round(max(seconds, beat_sec) / beat_sec) * beat_sec
+    return max(snapped, beat_sec)
 
 
 def _escape_filter_path(path: Path) -> str:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import shutil
@@ -37,6 +38,7 @@ class MockSpeechSynthesizer:
         seconds = max(target_duration.seconds, min(spoken, target_duration.seconds * 1.15))
         destination.parent.mkdir(parents=True, exist_ok=True)
         _write_tone_wav(destination, seconds, self.tone_hz)
+        _write_proportional_alignment(destination, text, seconds)
         return Voiceover(
             path=destination,
             duration=Duration(seconds),
@@ -63,8 +65,13 @@ class EdgeTtsSynthesizer:
         mp3_path = destination.with_suffix(".mp3")
         rate = _edge_rate(self.speaking_rate)
         edge_voice = voice_id if "Neural" in voice_id else "en-US-GuyNeural"
-        asyncio.run(_edge_save(text, edge_voice, mp3_path, rate))
+        words = asyncio.run(_edge_save(text, edge_voice, mp3_path, rate))
         _to_wav(mp3_path, destination)
+        if words:
+            destination.with_suffix(".words.json").write_text(
+                json.dumps({"words": words}, indent=2) + "\n",
+                encoding="utf-8",
+            )
         seconds = _media_duration(destination)
         return Voiceover(
             path=destination,
@@ -269,11 +276,26 @@ def _prioritize(adapters: list[tuple[str, object]], provider: str) -> list[tuple
     return ordered
 
 
-async def _edge_save(text: str, voice_id: str, destination: Path, rate: str) -> None:
+async def _edge_save(text: str, voice_id: str, destination: Path, rate: str) -> list[dict]:
     import edge_tts
 
     communicate = edge_tts.Communicate(text, voice_id, rate=rate)
-    await communicate.save(str(destination))
+    words: list[dict] = []
+    with destination.open("wb") as handle:
+        async for chunk in communicate.stream():
+            if chunk["type"] == "audio":
+                handle.write(chunk["data"])
+            elif chunk["type"] == "WordBoundary":
+                start = float(chunk.get("offset", 0)) / 10_000_000
+                duration = float(chunk.get("duration", 0)) / 10_000_000
+                words.append(
+                    {
+                        "text": str(chunk.get("text", "")).strip(),
+                        "start": start,
+                        "end": start + max(duration, 0.04),
+                    }
+                )
+    return words
 
 
 def _edge_rate(speaking_rate: float) -> str:
@@ -286,6 +308,21 @@ def _to_wav(source: Path, destination: Path) -> None:
         ["ffmpeg", "-y", "-i", str(source), str(destination)],
         check=True,
         capture_output=True,
+    )
+
+
+def _write_proportional_alignment(destination: Path, text: str, seconds: float) -> None:
+    tokens = [token for token in text.split() if token]
+    if not tokens:
+        return
+    slot = seconds / len(tokens)
+    words = [
+        {"text": token, "start": index * slot, "end": (index + 1) * slot}
+        for index, token in enumerate(tokens)
+    ]
+    destination.with_suffix(".words.json").write_text(
+        json.dumps({"words": words}, indent=2) + "\n",
+        encoding="utf-8",
     )
 
 

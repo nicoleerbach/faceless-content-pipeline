@@ -120,6 +120,14 @@ class JsonPlatformScriptStore:
                     "claim": beat.claim or beat.text,
                     "visual_prompt": beat.visual_prompt,
                     "shot_kind": beat.shot_kind,
+                    "background": beat.background,
+                    "hero_object": beat.hero_object,
+                    "context_prompt": beat.context_prompt,
+                    "graphic": beat.graphic,
+                    "impact_word": beat.impact_word,
+                    "motion": beat.motion,
+                    "text_chunks": list(beat.text_chunks),
+                    "counter_value": beat.counter_value,
                 }
                 for beat in script.beats
             ],
@@ -144,6 +152,14 @@ class JsonPlatformScriptStore:
                     claim=beat.get("claim") or beat["text"],
                     visual_prompt=beat.get("visual_prompt") or "",
                     shot_kind=beat.get("shot_kind") or "object",
+                    background=beat.get("background") or "",
+                    hero_object=beat.get("hero_object") or "",
+                    context_prompt=beat.get("context_prompt") or "",
+                    graphic=beat.get("graphic") or "none",
+                    impact_word=beat.get("impact_word") or "",
+                    motion=beat.get("motion") or "pop",
+                    text_chunks=tuple(beat.get("text_chunks") or []),
+                    counter_value=beat.get("counter_value"),
                 )
                 for beat in payload["beats"]
             ],

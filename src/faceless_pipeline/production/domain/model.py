@@ -12,6 +12,7 @@ from faceless_pipeline.shared_kernel.media import Duration, FrameSize
 class Shot:
     clip_path: Path
     duration: Duration
+    kind: str = "object"
 
 
 @dataclass
@@ -29,6 +30,29 @@ class Timeline:
     caption_font: str = "Liberation Sans"
     music_ducking: bool = False
     push_in: bool = False
+    fonts_dir: Path | None = None
+    caption_size: int = 62
+    caption_margin_v: int = 320
+    caption_spacing: float = 0
+    caption_primary: str = "&H00FFFFFF"
+    caption_outline: str = "&H00000000"
+    accent_color: str = "#E85D04"
+    text_color: str = "#F3E6D4"
+    background_color: str = "#0B0C10"
+    alignment_path: Path | None = None
+    title_card_windows: list[tuple[float, float]] = field(default_factory=list)
+    finishing_grain: bool = False
+    finishing_vignette: bool = False
+    finishing_grade: bool = False
+    ember_overlay: bool = False
+    end_card: bool = False
+    beat_sec: float = 0.5
+    brand_name: str = "Forged Story"
+    scenes: list[dict] = field(default_factory=list)
+    palette: dict[str, str] = field(default_factory=dict)
+    sfx_enabled: bool = False
+    sfx_volume: float = 0.34
+    sfx_index: Path | None = None
 
     def ensure_ready(self) -> None:
         if not self.shots:
