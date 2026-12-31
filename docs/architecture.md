@@ -16,6 +16,7 @@ Infrastructure adapters sit outside the domain.
 | Publishing | Publication plan, upload receipt | `PublicationPlan` | Post or dry-run a finished cut |
 | Performance analytics | Run ledger, reuse counts | `RunLedgerEntry` | Record what ran so later ranking can learn |
 | Quality and compliance | Source, claim, gate, novelty | `QualityReport` | Block publishing when a Short is unsourced, repetitive, or visually stale |
+| Evaluation | Rubric, score, retry, published metrics | `EvaluationReport` | Score the finished cut before upload and compare later analytics |
 
 A shared kernel holds identifiers (`RunId`, `NicheId`, `PlatformId`) and media
 values (`Duration`, `FrameSize`). It stays small on purpose.

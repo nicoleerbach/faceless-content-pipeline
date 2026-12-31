@@ -21,6 +21,8 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     document = documents[0]
     assert document.status == "logged"
     assert document.quality is not None and document.quality.passed
+    assert document.evaluation is not None and document.evaluation.passed
+    assert Path(document.evaluation.markdown_path).exists()
     video = Path(document.production.cuts["youtube_shorts"].video_path)
     probe = subprocess.run(
         [

@@ -10,6 +10,7 @@ DOMAIN_ROOTS = [
     Path("src/faceless_pipeline/publishing/domain"),
     Path("src/faceless_pipeline/analytics/domain"),
     Path("src/faceless_pipeline/quality/domain"),
+    Path("src/faceless_pipeline/evaluation/domain"),
     Path("src/faceless_pipeline/shared_kernel"),
 ]
 
