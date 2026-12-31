@@ -1,0 +1,52 @@
+# Secrets and local env
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+client_secret*.json
+token.json
+credentials.json
+youtube_token.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+build/
+.venv/
+venv/
+.envrc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Pipeline outputs (heavy media and per-run artifacts)
+runs/*
+!runs/.gitkeep
+library/broll/clips/*
+!library/broll/clips/.gitkeep
+library/broll/index.json
+!library/broll/index.example.json
+
+# Generated docs can be rebuilt; keep the committed living copy
+# docs/platforms.md is generated from configs/platforms_specs.yaml and committed
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Local TTS models
+models/
+
+# Logs
+*.log
