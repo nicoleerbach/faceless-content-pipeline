@@ -15,6 +15,21 @@ runtime:
   retry_backoff_sec: 1.5
   dry_run_length_sec: 8
   log_level: INFO
+  review_mode: false
+
+cadence:
+  max_shorts_per_day: 2
+  apply_to_dry_run: false
+
+quality:
+  novelty_threshold: 0.82
+  topic_novelty_threshold: 0.78
+  fact_overlap_threshold: 0.18
+  regenerate_attempts: 2
+  max_clip_reuse_per_video: 1
+  max_clip_reuse_across_recent_videos: 2
+  recent_video_window: 10
+  min_line_match_score: 0.34
 
 providers:
   llm:
@@ -45,7 +60,7 @@ library:
     library_first: 0.34
     balanced: 0.45
     quality: 0.60
-  max_clip_reuse_per_run: 3
+  max_clip_reuse_per_run: 1
 
 cost_modes:
   library_first:

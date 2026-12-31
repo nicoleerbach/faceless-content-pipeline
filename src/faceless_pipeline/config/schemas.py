@@ -19,10 +19,19 @@ class RankingWeights(BaseModel):
         return self
 
 
+class SeedSource(BaseModel):
+    source_id: str
+    title: str
+    url: str
+    publisher: str
+    snippet: str
+
+
 class SeedTopic(BaseModel):
     title: str
     hook: str
     keywords: list[str] = Field(default_factory=list)
+    sources: list[SeedSource] = Field(default_factory=list)
 
 
 class NicheResearchConfig(BaseModel):
@@ -93,6 +102,7 @@ class StyleConfig(BaseModel):
     pacing: StylePacing
     music: StyleMusic
     visual_fallback_chain: list[str]
+    visual_mode: Literal["broll", "labeled_diagram"] = "broll"
 
 
 class StylesFile(BaseModel):
@@ -220,6 +230,23 @@ class PipelineRuntime(BaseModel):
     retry_backoff_sec: float = Field(gt=0)
     dry_run_length_sec: int = Field(ge=4, le=30)
     log_level: str = "INFO"
+    review_mode: bool = False
+
+
+class CadenceConfig(BaseModel):
+    max_shorts_per_day: int = Field(default=2, ge=1, le=6)
+    apply_to_dry_run: bool = False
+
+
+class QualityConfig(BaseModel):
+    novelty_threshold: float = Field(default=0.82, ge=0.5, le=0.99)
+    topic_novelty_threshold: float = Field(default=0.78, ge=0.5, le=0.99)
+    fact_overlap_threshold: float = Field(default=0.18, ge=0.05, le=0.9)
+    regenerate_attempts: int = Field(default=2, ge=1, le=5)
+    max_clip_reuse_per_video: int = Field(default=1, ge=1, le=3)
+    max_clip_reuse_across_recent_videos: int = Field(default=2, ge=1, le=10)
+    recent_video_window: int = Field(default=10, ge=1, le=50)
+    min_line_match_score: float = Field(default=0.34, ge=0.0, le=1.0)
 
 
 class LlmProviderConfig(BaseModel):
@@ -274,3 +301,5 @@ class PipelineConfig(BaseModel):
     providers: PipelineProviders
     library: LibraryConfig
     cost_modes: dict[str, CostModePolicy]
+    cadence: CadenceConfig = Field(default_factory=CadenceConfig)
+    quality: QualityConfig = Field(default_factory=QualityConfig)

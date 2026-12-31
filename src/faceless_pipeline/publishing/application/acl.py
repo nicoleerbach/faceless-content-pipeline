@@ -17,6 +17,8 @@ def plan_from_cut(
     account: PlatformAccountConfig,
     spec: PlatformSpec,
     dry_run: bool,
+    contains_synthetic_media: bool = False,
+    held_for_review: bool = False,
 ) -> PublicationPlan:
     hashtags = list(account.hashtags) + list(script_payload.get("hashtags") or [])
     hashtags = hashtags[: spec.hashtag_limit]
@@ -38,4 +40,6 @@ def plan_from_cut(
         made_for_kids=account.made_for_kids,
         category_id=account.category_id,
         dry_run=dry_run,
+        contains_synthetic_media=contains_synthetic_media,
+        held_for_review=held_for_review,
     )

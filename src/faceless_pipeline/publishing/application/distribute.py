@@ -24,6 +24,8 @@ class DistributeCuts:
         specs: dict[str, PlatformSpec],
         dry_run: bool,
         destination: Path,
+        contains_synthetic_media: bool = False,
+        review_mode: bool = False,
     ) -> list[UploadReceipt]:
         receipts: list[UploadReceipt] = []
         for platform_id in platforms:
@@ -60,8 +62,22 @@ class DistributeCuts:
                 account=account,
                 spec=specs[platform_id],
                 dry_run=dry_run or not account.enabled,
+                contains_synthetic_media=contains_synthetic_media,
+                held_for_review=review_mode,
             )
             plan.ensure_ready()
+            if review_mode:
+                receipts.append(
+                    UploadReceipt(
+                        platform_id=PlatformId(platform_id),
+                        status="held_for_review",
+                        remote_id=None,
+                        url=None,
+                        dry_run=dry_run,
+                        detail="Review mode is on. Video is waiting for approval.",
+                    )
+                )
+                continue
             receipts.append(publisher.publish(plan))
 
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -73,6 +89,7 @@ class DistributeCuts:
                 "url": receipt.url,
                 "dry_run": receipt.dry_run,
                 "detail": receipt.detail,
+                "contains_synthetic_media": contains_synthetic_media,
             }
             for receipt in receipts
         ]

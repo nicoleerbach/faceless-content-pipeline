@@ -27,6 +27,8 @@ class ScriptBeat:
     role: str
     text: str
     visual_query: str
+    source_ids: tuple[str, ...] = ()
+    claim: str = ""
 
     def __post_init__(self) -> None:
         if self.role not in {"hook", "body", "cta"}:
@@ -48,6 +50,7 @@ class PlatformScript:
     description: str = ""
     hashtags: list[str] = field(default_factory=list)
     target_duration: Duration | None = None
+    sources: list[dict] = field(default_factory=list)
 
     def spoken_text(self) -> str:
         return " ".join(beat.text.strip() for beat in self.beats)

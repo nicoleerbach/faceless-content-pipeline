@@ -23,6 +23,8 @@ class ScriptComposer(Protocol):
         content_notes: str,
         word_budget: WordBudget,
         prompt_template: str,
+        sources: list[dict],
+        unsupported_claims: list[str] | None = None,
     ) -> PlatformScript:
         """Write one platform script."""
 

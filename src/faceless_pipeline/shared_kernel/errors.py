@@ -4,3 +4,7 @@ class DomainError(Exception):
 
 class InvariantViolation(DomainError):
     """Raised when an aggregate would enter an illegal state."""
+
+
+class QualityGateFailed(DomainError):
+    """Raised when a compliance gate blocks the run."""

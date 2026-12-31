@@ -75,3 +75,28 @@ styles:
       - pixabay
       - pexels
       - procedural
+
+  labeled_diagram:
+    display_name: Labeled Diagram
+    background_color: "#0E1A24"
+    accent_color: "#7FDBDA"
+    visual_mode: labeled_diagram
+    caption:
+      font_name: Liberation Sans
+      font_size: 58
+      primary_color: "&H00FFFFFF"
+      outline_color: "&H00000000"
+      outline: 4
+      margin_v: 240
+      alignment: 2
+    pacing:
+      clip_min_sec: 2.2
+      clip_max_sec: 5.0
+      ken_burns: false
+    music:
+      enabled: true
+      volume: 0.10
+    visual_fallback_chain:
+      - library
+      - diagram
+      - procedural

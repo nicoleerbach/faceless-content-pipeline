@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from faceless_pipeline.quality.domain.model import SourceCitation
 from faceless_pipeline.shared_kernel.errors import InvariantViolation
 from faceless_pipeline.shared_kernel.identity import NicheId, RunId, TopicId
 
@@ -30,6 +31,7 @@ class TopicCandidate:
     keywords: tuple[str, ...]
     source: str
     notes: str = ""
+    sources: tuple[SourceCitation, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.title.strip():
@@ -62,6 +64,8 @@ class ResearchBrief:
             raise InvariantViolation("Research brief needs at least one safe topic")
         self.topics = sorted(safe, key=lambda item: item.overall, reverse=True)
         self.selected_topic_id = self.topics[0].candidate.topic_id
+        if not self.topics[0].candidate.sources:
+            raise InvariantViolation("Selected topic must record at least one source")
 
     def selected(self) -> RankedTopic:
         if not self.topics or self.selected_topic_id is None:

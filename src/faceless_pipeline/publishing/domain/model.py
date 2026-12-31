@@ -18,6 +18,8 @@ class PublicationPlan:
     made_for_kids: bool
     category_id: str | None
     dry_run: bool
+    contains_synthetic_media: bool = False
+    held_for_review: bool = False
 
     def ensure_ready(self) -> None:
         if not self.video_path.exists():

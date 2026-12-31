@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from faceless_pipeline.config.schemas import NicheConfig, SeedTopic
+from faceless_pipeline.quality.domain.model import SourceCitation
 from faceless_pipeline.research.domain.model import TopicCandidate
 from faceless_pipeline.shared_kernel.identity import TopicId
 
@@ -21,6 +22,16 @@ def candidate_from_seed(seed: SeedTopic) -> TopicCandidate:
         hook=seed.hook,
         keywords=tuple(seed.keywords),
         source="seed",
+        sources=tuple(
+            SourceCitation(
+                source_id=source.source_id,
+                title=source.title,
+                url=source.url,
+                publisher=source.publisher,
+                snippet=source.snippet,
+            )
+            for source in seed.sources
+        ),
     )
 
 

@@ -21,6 +21,8 @@ class TopicRankingService:
             haystack = f"{topic.candidate.title} {topic.candidate.hook}".lower()
             if any(term in haystack for term in forbidden):
                 continue
+            if not topic.candidate.sources:
+                continue
             filtered.append(topic)
         brief = ResearchBrief(run_id=run_id, niche_id=niche_id)
         brief.replace_rankings(filtered)

@@ -12,6 +12,7 @@ class VisualNeed:
     query: str
     duration: Duration
     tags: tuple[str, ...]
+    overlay_text: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +24,8 @@ class BrollClip:
     frame: FrameSize
     source: str
     niche: str | None = None
+    realistic_ai: bool = False
+    line_match_score: float = 1.0
 
     def matches(self, need: VisualNeed) -> float:
         haystack = {tag.lower() for tag in self.tags}
