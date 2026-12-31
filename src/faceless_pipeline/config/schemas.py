@@ -53,6 +53,7 @@ class NicheScriptConfig(BaseModel):
 class NicheConfig(BaseModel):
     display_name: str
     description: str
+    tags: list[str] = Field(default_factory=list)
     language: str = "en"
     default_style: str
     default_voice: str
@@ -122,8 +123,15 @@ class StylePalette(BaseModel):
 class StyleType(BaseModel):
     setup_font: str = "Inter"
     impact_font: str = "Great Vibes"
+    setup_file: str = "Inter-ExtraBold.ttf"
+    impact_file: str = "GreatVibes-Regular.ttf"
     setup_size: int = Field(default=156, ge=36, le=220)
     impact_size: int = Field(default=360, ge=72, le=460)
+
+
+class StyleVisualPrompts(BaseModel):
+    hero: str = ""
+    context: str = ""
 
 
 class StyleSfx(BaseModel):
@@ -154,6 +162,10 @@ class StyleConfig(BaseModel):
     palette: StylePalette = Field(default_factory=StylePalette)
     type: StyleType = Field(default_factory=StyleType)
     sfx: StyleSfx = Field(default_factory=StyleSfx)
+    tags: list[str] = Field(default_factory=list)
+    layouts: list[str] = Field(default_factory=list)
+    motions: list[str] = Field(default_factory=list)
+    visual_prompts: StyleVisualPrompts = Field(default_factory=StyleVisualPrompts)
 
 
 class StylesFile(BaseModel):
@@ -291,6 +303,8 @@ class ChannelConfig(BaseModel):
     niche: str
     platforms: list[str]
     style: str
+    style_variation: bool = False
+    allowed_styles: list[str] = Field(default_factory=list)
     voice: str
     cost_mode: Literal["library_first", "balanced", "quality"] = "library_first"
     cost_cap_usd: float = Field(default=1.50, ge=0)

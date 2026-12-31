@@ -1,15 +1,14 @@
-schema_version: "1.0"
-
+schema_version: '1.0'
 styles:
   clean_modern:
     display_name: Clean Modern
-    background_color: "#101418"
-    accent_color: "#F4C95D"
+    background_color: '#101418'
+    accent_color: '#F4C95D'
     caption:
       font_name: Liberation Sans
       font_size: 64
-      primary_color: "&H00FFFFFF"
-      outline_color: "&H00000000"
+      primary_color: '&H00FFFFFF'
+      outline_color: '&H00000000'
       outline: 4
       margin_v: 280
       alignment: 2
@@ -21,20 +20,30 @@ styles:
       enabled: true
       volume: 0.12
     visual_fallback_chain:
-      - library
-      - pexels
-      - pixabay
-      - procedural
-
+    - library
+    - pexels
+    - pixabay
+    - procedural
+    tags:
+    - facts
+    - explainer
+    - science
+    layouts: []
+    motions:
+    - cut
+    fonts_dir: assets/fonts
+    visual_prompts:
+      hero: ''
+      context: ''
   dark_cinematic:
     display_name: Dark Cinematic
-    background_color: "#07070A"
-    accent_color: "#C9A227"
+    background_color: '#07070A'
+    accent_color: '#C9A227'
     caption:
       font_name: Liberation Sans
       font_size: 60
-      primary_color: "&H00F2F2F2"
-      outline_color: "&H00000000"
+      primary_color: '&H00F2F2F2'
+      outline_color: '&H00000000'
       outline: 5
       margin_v: 300
       alignment: 2
@@ -44,22 +53,32 @@ styles:
       ken_burns: true
     music:
       enabled: true
-      volume: 0.10
+      volume: 0.1
     visual_fallback_chain:
-      - library
-      - pexels
-      - higgsfield
-      - procedural
-
+    - library
+    - pexels
+    - higgsfield
+    - procedural
+    tags:
+    - mystery
+    - history
+    - night
+    layouts: []
+    motions:
+    - cut
+    fonts_dir: assets/fonts
+    visual_prompts:
+      hero: ''
+      context: ''
   high_energy:
     display_name: High Energy
-    background_color: "#12081A"
-    accent_color: "#FF4D6D"
+    background_color: '#12081A'
+    accent_color: '#FF4D6D'
     caption:
       font_name: Liberation Sans
       font_size: 68
-      primary_color: "&H00FFFFFF"
-      outline_color: "&H00000000"
+      primary_color: '&H00FFFFFF'
+      outline_color: '&H00000000'
       outline: 4
       margin_v: 260
       alignment: 2
@@ -71,21 +90,31 @@ styles:
       enabled: true
       volume: 0.16
     visual_fallback_chain:
-      - library
-      - pixabay
-      - pexels
-      - procedural
-
+    - library
+    - pixabay
+    - pexels
+    - procedural
+    tags:
+    - sports
+    - energy
+    - fast
+    layouts: []
+    motions:
+    - cut
+    fonts_dir: assets/fonts
+    visual_prompts:
+      hero: ''
+      context: ''
   labeled_diagram:
     display_name: Labeled Diagram
-    background_color: "#0E1A24"
-    accent_color: "#7FDBDA"
+    background_color: '#0E1A24'
+    accent_color: '#7FDBDA'
     visual_mode: labeled_diagram
     caption:
       font_name: Liberation Sans
       font_size: 58
-      primary_color: "&H00FFFFFF"
-      outline_color: "&H00000000"
+      primary_color: '&H00FFFFFF'
+      outline_color: '&H00000000'
       outline: 4
       margin_v: 240
       alignment: 2
@@ -95,45 +124,59 @@ styles:
       ken_burns: false
     music:
       enabled: true
-      volume: 0.10
+      volume: 0.1
     visual_fallback_chain:
-      - library
-      - diagram
-      - procedural
-
-  cinematic_story:
-    display_name: Cinematic Story
-    background_color: "#0B0B0B"
-    accent_color: "#C8102E"
-    text_color: "#F7F4EC"
+    - library
+    - diagram
+    - procedural
+    tags:
+    - engineering
+    - diagram
+    - mechanism
+    - geography
+    layouts: []
+    motions:
+    - cut
+    fonts_dir: assets/fonts
+    visual_prompts:
+      hero: ''
+      context: ''
+  forged_story:
+    display_name: Forged Story
+    background_color: '#0B0B0B'
+    accent_color: '#C8102E'
+    text_color: '#F7F4EC'
     visual_mode: cinematic
     script_mode: cinematic_story
     edit_template: cinematic
     fonts_dir: assets/fonts
     label_font: Inter
-    art_direction: >
-      Motion-graphics manufacturing story, 9:16, flat three-color fields,
-      grayscale context etchings, one glossy hero object cutout, huge dual-font
-      type, no camera moves, no grain.
-    cost_cap_usd: 1.50
+    art_direction: 'Motion-graphics manufacturing story, 9:16, flat three-color fields,
+      grayscale context etchings, one glossy hero object cutout, huge dual-font type,
+      no camera moves, no grain.
+
+      '
+    cost_cap_usd: 1.5
     higgsfield_upgrade: false
     dry_run_length_sec: 52
     palette:
-      black: "#0B0B0B"
-      white: "#F7F4EC"
-      default_accent: "#C8102E"
+      black: '#0B0B0B'
+      white: '#F7F4EC'
+      default_accent: '#C8102E'
       accents:
-        baseball: "#C8102E"
-        apple: "#C41E3A"
-        pencil: "#D97706"
-        guitar: "#C4A35A"
-        soda: "#1D4E89"
-        can: "#1D4E89"
+        baseball: '#C8102E'
+        apple: '#C41E3A'
+        pencil: '#D97706'
+        guitar: '#C4A35A'
+        soda: '#1D4E89'
+        can: '#1D4E89'
     type:
       setup_font: Inter
       impact_font: Great Vibes
       setup_size: 156
       impact_size: 360
+      setup_file: Inter-ExtraBold.ttf
+      impact_file: GreatVibes-Regular.ttf
     sfx:
       enabled: true
       library_index: library/sfx/index.json
@@ -141,8 +184,8 @@ styles:
     caption:
       font_name: Inter
       font_size: 78
-      primary_color: "&H00ECF4F7"
-      outline_color: "&H000B0B0B"
+      primary_color: '&H00ECF4F7'
+      outline_color: '&H000B0B0B'
       outline: 0
       margin_v: 420
       alignment: 8
@@ -164,8 +207,32 @@ styles:
       end_card: false
       beat_sec: 0.5
     visual_fallback_chain:
-      - library
-      - grok_imagine
-      - higgsfield
-      - ken_burns
-      - cinematic_placeholder
+    - library
+    - grok_imagine
+    - higgsfield
+    - ken_burns
+    - cinematic_placeholder
+    tags:
+    - manufacturing
+    - object
+    - motion_graphics
+    - factory
+    - baseball
+    layouts:
+    - hero_circle
+    - drop_through
+    - closeup
+    - grid
+    - exploded
+    - counter
+    - split
+    - context_hero
+    - text_card
+    motions:
+    - drop
+    - rise
+    - slide
+    - pop
+    visual_prompts:
+      hero: glossy {hero} cutout on a flat solid field
+      context: grayscale factory or material etching of {hero}

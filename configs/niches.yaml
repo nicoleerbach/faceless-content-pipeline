@@ -158,6 +158,7 @@ niches:
     default_platforms:
       - youtube_shorts
     cost_mode: library_first
+    tags: [engineering, diagram, mechanism]
     keywords:
       - how everyday things work
       - invention history
@@ -225,7 +226,8 @@ niches:
     display_name: Forged Story
     description: Cinematic explainers of how everyday objects are manufactured, from raw materials to the finished thing in use.
     language: en
-    default_style: cinematic_story
+    default_style: forged_story
+    tags: [manufacturing, object, factory, baseball, motion_graphics]
     default_voice: narrator_dramatic
     default_platforms:
       - youtube_shorts

@@ -57,10 +57,12 @@ class ConfigCatalog:
             raise ConfigError(f"Unknown niche '{niche_id}'. Known: {known}") from exc
 
     def style(self, style_id: str) -> StyleConfig:
+        resolved = "forged_story" if style_id == "cinematic_story" else style_id
         try:
-            return self.styles[style_id]
+            return self.styles[resolved]
         except KeyError as exc:
-            raise ConfigError(f"Unknown style '{style_id}'") from exc
+            known = ", ".join(sorted(self.styles))
+            raise ConfigError(f"Unknown style '{style_id}'. Known: {known}") from exc
 
     def voice(self, voice_id: str) -> VoiceConfig:
         try:
@@ -116,7 +118,9 @@ def load_catalog(root: Path | None = None) -> ConfigCatalog:
     channel_configs = ChannelsFile.model_validate(_read_yaml(configs / "channels.yaml")).channels
 
     for niche_id, niche in niches.items():
-        if niche.default_style not in styles:
+        if niche.default_style not in styles and niche.default_style != "cinematic_story":
+            raise ConfigError(f"Niche '{niche_id}' references unknown style '{niche.default_style}'")
+        if niche.default_style == "cinematic_story" and "forged_story" not in styles:
             raise ConfigError(f"Niche '{niche_id}' references unknown style '{niche.default_style}'")
         if niche.default_voice not in voices:
             raise ConfigError(f"Niche '{niche_id}' references unknown voice '{niche.default_voice}'")
@@ -155,8 +159,16 @@ def _channel_from_config(
 ) -> Channel:
     if config.niche not in niches:
         raise ConfigError(f"Channel '{channel_id}' references unknown niche '{config.niche}'")
-    if config.style not in styles:
+    if config.style != "auto" and config.style not in styles and config.style != "cinematic_story":
+        known = ", ".join(sorted(styles))
+        raise ConfigError(f"Channel '{channel_id}' references unknown style '{config.style}'. Known: {known}")
+    if config.style == "cinematic_story" and "forged_story" not in styles:
         raise ConfigError(f"Channel '{channel_id}' references unknown style '{config.style}'")
+    for style_id in config.allowed_styles:
+        if style_id not in styles and style_id != "cinematic_story":
+            raise ConfigError(f"Channel '{channel_id}' allowed style '{style_id}' is unknown")
+    if config.style_variation and not config.allowed_styles:
+        raise ConfigError(f"Channel '{channel_id}' enables style variation without allowed_styles")
     if config.voice not in voices:
         raise ConfigError(f"Channel '{channel_id}' references unknown voice '{config.voice}'")
     for platform in config.platforms:
@@ -169,8 +181,12 @@ def _channel_from_config(
         handle=config.handle,
         niche_id=config.niche,
         platforms=tuple(config.platforms),
-        style=config.style,
+        style="forged_story" if config.style == "cinematic_story" else config.style,
         voice=config.voice,
+        style_variation=config.style_variation,
+        allowed_styles=tuple(
+            "forged_story" if style_id == "cinematic_story" else style_id for style_id in config.allowed_styles
+        ),
         cost_mode=config.cost_mode,
         cost_cap_usd=config.cost_cap_usd,
         count=config.count,
