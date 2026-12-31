@@ -30,6 +30,8 @@ class DiscoverTopics:
         similarity: TextSimilarity | None = None,
         topic_novelty_threshold: float = 0.78,
         reference_library=None,
+        source_strategy=None,
+        dry_run: bool = True,
     ) -> None:
         self.harvesters = harvesters
         self.evaluator = evaluator
@@ -40,6 +42,8 @@ class DiscoverTopics:
         self.topic_novelty_threshold = topic_novelty_threshold
         self.novelty = NoveltyPolicy()
         self.reference_library = reference_library
+        self.source_strategy = source_strategy
+        self.dry_run = dry_run
 
     def execute(
         self,
@@ -62,6 +66,14 @@ class DiscoverTopics:
                     niche_id=niche_id.value,
                     keywords=niche.keywords,
                     recency_days=niche.research.recency_days,
+                )
+            )
+        if self.source_strategy is not None:
+            harvested.extend(
+                self.source_strategy.collect(
+                    niche_id=niche_id.value,
+                    keywords=niche.keywords,
+                    dry_run=self.dry_run,
                 )
             )
         unique = self.ranking.dedupe(harvested)

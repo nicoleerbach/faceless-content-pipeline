@@ -31,10 +31,25 @@ class DryRunPublisher:
 class YoutubePublisher:
     platform_id = "youtube_shorts"
 
+    def __init__(
+        self,
+        *,
+        client_id_env: str = "YOUTUBE_CLIENT_ID",
+        client_secret_env: str = "YOUTUBE_CLIENT_SECRET",
+        refresh_token_env: str = "YOUTUBE_REFRESH_TOKEN",
+    ) -> None:
+        self.client_id_env = client_id_env
+        self.client_secret_env = client_secret_env
+        self.refresh_token_env = refresh_token_env
+
     def publish(self, plan: PublicationPlan) -> UploadReceipt:
         if plan.dry_run:
             return DryRunPublisher(self.platform_id).publish(plan)
-        token = _refresh_access_token()
+        token = _refresh_access_token(
+            client_id_env=self.client_id_env,
+            client_secret_env=self.client_secret_env,
+            refresh_token_env=self.refresh_token_env,
+        )
         metadata = {
             "snippet": {
                 "title": plan.title,
@@ -80,20 +95,26 @@ class YoutubePublisher:
         )
 
 
-def youtube_secrets_present() -> bool:
-    return all(
-        os.getenv(name, "").strip()
-        for name in ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_REFRESH_TOKEN")
-    )
+def youtube_secrets_present(
+    client_id_env: str = "YOUTUBE_CLIENT_ID",
+    client_secret_env: str = "YOUTUBE_CLIENT_SECRET",
+    refresh_token_env: str = "YOUTUBE_REFRESH_TOKEN",
+) -> bool:
+    return all(os.getenv(name, "").strip() for name in (client_id_env, client_secret_env, refresh_token_env))
 
 
-def _refresh_access_token() -> str:
+def _refresh_access_token(
+    *,
+    client_id_env: str,
+    client_secret_env: str,
+    refresh_token_env: str,
+) -> str:
     response = httpx.post(
         "https://oauth2.googleapis.com/token",
         data={
-            "client_id": os.environ["YOUTUBE_CLIENT_ID"],
-            "client_secret": os.environ["YOUTUBE_CLIENT_SECRET"],
-            "refresh_token": os.environ["YOUTUBE_REFRESH_TOKEN"],
+            "client_id": os.environ[client_id_env],
+            "client_secret": os.environ[client_secret_env],
+            "refresh_token": os.environ[refresh_token_env],
             "grant_type": "refresh_token",
         },
         timeout=30.0,
