@@ -1,0 +1,65 @@
+# Secrets and free defaults
+
+The pipeline is designed to run end to end with **no paid accounts**. Dry-run
+needs no secrets. Live YouTube posting needs an LLM key plus YouTube OAuth.
+
+Never commit secret values. Local runs read `.env`. GitHub Actions reads
+repository secrets with the same names.
+
+## Free defaults (no account required)
+
+| Capability | Default | Notes |
+|---|---|---|
+| Voice | `edge-tts` | Neural Microsoft Edge voices. No API key. Needs network. |
+| Visuals | B-roll library, then procedural clips | Pexels/Pixabay used when their free API keys exist. |
+| Music | Procedural bed | Replace later with a licensed catalog if you want. |
+| Research/script in dry-run | Seed topics + mock composer | Live ranking/scripting needs `LLM_API_KEY`. |
+| Publish in dry-run | Local receipt only | No upload. |
+
+## Optional free keys
+
+| Secret | Used for |
+|---|---|
+| `PEXELS_API_KEY` | Free stock video from Pexels |
+| `PIXABAY_API_KEY` | Free stock video from Pixabay |
+| `YOUTUBE_API_KEY` | Optional YouTube search during research |
+
+## Required for live posting
+
+| Secret | Used for |
+|---|---|
+| `LLM_API_KEY` | Research ranking and script writing |
+| `LLM_BASE_URL` | Optional. Defaults to `https://api.openai.com/v1` |
+| `LLM_MODEL` | Optional. Defaults to `gpt-4o-mini` |
+| `YOUTUBE_CLIENT_ID` | YouTube Data API OAuth client |
+| `YOUTUBE_CLIENT_SECRET` | YouTube Data API OAuth client |
+| `YOUTUBE_REFRESH_TOKEN` | Long-lived upload token for the channel |
+
+## Optional paid adapters
+
+| Secret | Used for |
+|---|---|
+| `ELEVENLABS_API_KEY` | Only if a voice in `configs/voices.yaml` sets `provider: elevenlabs` |
+| `HIGGSFIELD_API_KEY` | Optional AI video generation |
+| `HIGGSFIELD_BASE_URL` | Higgsfield API base URL |
+
+## GitHub Actions
+
+Add the secrets under **Settings → Secrets and variables → Actions**. Until
+`LLM_API_KEY` and the three YouTube OAuth secrets exist, the daily workflow
+runs with `--dry-run`.
+
+The B-roll library and `runs/history.jsonl` are restored and saved with the
+Actions cache. Cache eviction is possible; object storage is on the roadmap
+for durable library persistence.
+
+## YouTube refresh token
+
+1. Create a Google Cloud project and enable YouTube Data API v3.
+2. Create an OAuth desktop client.
+3. Run a one-time local consent flow with scope
+   `https://www.googleapis.com/auth/youtube.upload`.
+4. Store the refresh token as `YOUTUBE_REFRESH_TOKEN`.
+
+The publisher refreshes an access token on each live upload. Tokens never
+belong in `configs/platforms.yaml`.

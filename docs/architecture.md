@@ -1,0 +1,113 @@
+# Architecture
+
+This pipeline is a set of bounded contexts that collaborate through a lean
+handoff document. Each context owns its language, domain model, and ports.
+Infrastructure adapters sit outside the domain.
+
+## Bounded contexts
+
+| Context | Ubiquitous language | Aggregate | Responsibility |
+|---|---|---|---|
+| Topic discovery | Topic, hook, research brief | `ResearchBrief` | Harvest and rank topics for a niche |
+| Scripting | Beat, word budget, platform script | `PlatformScript` | Write a platform-aware spoken script |
+| Asset sourcing | Visual need, B-roll clip, asset pack | `BrollLibrary`, `AssetPack` | Voice, library-first visuals, captions, music |
+| Video production | Timeline, shot, master cut | `MasterCut` | Assemble a 9:16 video with burned captions |
+| Publishing | Publication plan, upload receipt | `PublicationPlan` | Post or dry-run a finished cut |
+| Performance analytics | Run ledger, reuse counts | `RunLedgerEntry` | Record what ran so later ranking can learn |
+
+A shared kernel holds identifiers (`RunId`, `NicheId`, `PlatformId`) and media
+values (`Duration`, `FrameSize`). It stays small on purpose.
+
+## Context map
+
+```mermaid
+flowchart LR
+  Research[Topic discovery] -->|ResearchBrief path| Scripting[Scripting]
+  Scripting -->|PlatformScript path| Assets[Asset sourcing]
+  Assets -->|AssetPack path| Production[Video production]
+  Production -->|MasterCut path| Publishing[Publishing]
+  Publishing -->|UploadReceipt path| Analytics[Performance analytics]
+  Assets -->|ingest new clips| Library[(B-roll library)]
+  Library -->|reuse search| Assets
+  Specs[(platforms_specs.yaml)] --> Scripting
+  Specs --> Assets
+  Specs --> Production
+  Specs --> Publishing
+```
+
+The handoff is the published language between contexts. Downstream stages do
+not import another context's aggregate. They load the artifact named in
+`runs/<run_id>/handoff.json` and translate it through an anti-corruption layer
+(`application/acl.py` in each context).
+
+## Layering
+
+```
+interfaces/          CLI
+orchestration/       stage order, retries, handoff store
+<context>/application  use cases
+<context>/domain       entities, value objects, aggregates, ports, domain services
+infrastructure/      YAML, ffmpeg, edge-tts, Pexels, YouTube, filesystem
+config/              validated catalog of niches, styles, voices, platforms
+```
+
+Rules:
+
+- Domain modules do not import infrastructure, HTTP clients, or YAML loaders.
+- Application use cases depend on ports, not adapters.
+- `infrastructure/composition.py` is the composition root that wires adapters.
+- Config files are the reuse mechanism. A new niche or platform should not
+  require a new pipeline.
+
+## Handoff isolation
+
+`handoff.json` stores status, config choices, and artifact paths. It does not
+store scripts, audio, or video bytes. That keeps stages restartable and avoids
+passing a growing blob of context from one stage to the next.
+
+A stage is idempotent when its outputs already exist and the handoff status
+shows it completed. `--resume <run_id>` continues from the last completed
+stage. `--force` reruns every stage.
+
+## Cost control
+
+Asset sourcing searches `library/broll/index.json` first. A clip is reused when
+its tags overlap the visual need above the cost-mode threshold. Only misses go
+down the generator chain:
+
+1. library
+2. Pexels / Pixabay when free API keys exist
+3. Higgsfield only when the cost mode allows AI generation
+4. procedural ffmpeg clips so a run can finish offline
+
+New clips are tagged and ingested after the run, so later videos get cheaper.
+
+## Provider defaults
+
+| Port | Default adapter | Optional adapters |
+|---|---|---|
+| Topic evaluator / script composer | Mock in dry-run; OpenAI-compatible LLM when `LLM_API_KEY` exists | Any OpenAI-compatible base URL |
+| Speech synthesizer | edge-tts | Piper (local), ElevenLabs (paid), mock |
+| Visual provider | Library, then Pexels/Pixabay, then procedural | Higgsfield |
+| Video assembler | ffmpeg | A MoviePy adapter can implement the same `VideoAssembler` port |
+| Channel publisher | Dry-run publisher | YouTube Data API |
+
+### Why edge-tts is the default voice
+
+edge-tts gives neural speech with no paid account and no model download, which
+fits GitHub Actions. The tradeoff is that it depends on an unofficial Microsoft
+endpoint and a network call. Piper is the offline alternative: more reliable
+once the ONNX model is on disk, slightly less natural, and heavier to cache in
+CI. ElevenLabs stays available for a paid voice by changing `provider` in
+`voices.yaml`.
+
+## Platform specs as a living document
+
+`configs/platforms_specs.yaml` is the source of truth for length, aspect,
+caption limits, monetization notes, and posting windows. Script, asset,
+production, and publish stages load only the platforms they need.
+`docs/platforms.md` is generated from that YAML.
+
+TikTok is specified and can be selected in config. Publishing to TikTok still
+needs a `ChannelPublisher` adapter; until then the dry-run publisher records a
+skipped or dry-run receipt.

@@ -1,2 +1,197 @@
-# faceless-content-pipeline
-Fully automated, config-driven faceless content pipeline: research, script, assets, edit, publish (YouTube Shorts first)
+# Faceless content pipeline
+
+Fully automated, config-driven pipeline for faceless short-form video:
+research, script, assets, edit, publish, and log. YouTube Shorts is the first
+live target. TikTok is specified so it can be added with config and a publisher
+adapter, not a rewrite.
+
+This repository is the Python implementation of that pipeline. Switching niche,
+style, voice, cost mode, or platform is a config change.
+
+## Problem
+
+Faceless channels stall when every video needs a person to pick a topic, write
+a script, hunt B-roll, edit captions, and upload. One-off scripts also rot:
+the next niche or platform usually means copy-paste. This project treats those
+jobs as staged modules with a shared contract, so the same codebase can run
+daily without a human approval step.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  Trigger[CLI or daily GitHub Action] --> Research[1. Topic discovery]
+  Research --> Script[2. Scripting]
+  Script --> Assets[3. Asset sourcing]
+  Assets --> Edit[4. Video production]
+  Edit --> Publish[5. Publishing]
+  Publish --> Log[6. Performance analytics]
+  Library[(B-roll library)] --> Assets
+  Assets --> Library
+  Specs[(Platform specs)] --> Script
+  Specs --> Assets
+  Specs --> Edit
+  Specs --> Publish
+  Handoff[(runs/run_id/handoff.json)] --- Research
+  Handoff --- Script
+  Handoff --- Assets
+  Handoff --- Edit
+  Handoff --- Publish
+  Handoff --- Log
+```
+
+Each stage:
+
+1. Reads `handoff.json` plus only the configs it needs
+2. Writes heavy artifacts under `runs/<run_id>/`
+3. Updates the handoff with paths and metadata
+
+See [docs/architecture.md](docs/architecture.md) for bounded contexts, the
+context map, and layering.
+
+## Design decisions
+
+**Handoff isolation.** Stages do not share an in-memory blob of research notes,
+scripts, and file contents. The handoff stays lean so a stage can be rerun
+without replaying the whole conversation of the pipeline.
+
+**Config-driven reuse.** Niches, styles, voices, platform accounts, and
+platform rules live in YAML. Domain code stays generic.
+
+**Library-first cost control.** Asset sourcing searches reusable B-roll before
+calling stock or AI generators. New clips are tagged and ingested after the
+run.
+
+**Free defaults, paid adapters optional.** Voice defaults to edge-tts. Stock
+defaults to Pexels/Pixabay when free keys exist, then procedural clips.
+ElevenLabs and Higgsfield are optional adapters selected in config.
+
+**Domain-driven layout.** Research, scripting, assets, production, publishing,
+and analytics are separate contexts. Domain models stay free of HTTP, ffmpeg,
+and filesystem details.
+
+**No approval gate.** After setup, a run goes from topic selection to a local
+or uploaded video. Dry-run is the safe default until live secrets exist.
+
+## Repository layout
+
+```
+configs/                 niches, styles, voices, platforms, platform specs
+prompts/                 versioned research and script templates
+src/faceless_pipeline/   DDD packages and adapters
+library/broll/           reusable clips + index
+runs/                    per-run handoff and artifacts
+docs/                    architecture, platform specs, secrets
+pipeline.py              CLI entrypoint
+```
+
+## Setup
+
+Python 3.11+ and ffmpeg are required.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+```
+
+Copy `.env.example` to `.env` only when you are ready to go live. Dry-run does
+not need it.
+
+## Run
+
+Dry-run, no API keys, sample vertical video:
+
+```bash
+python pipeline.py --niche curious_facts --platforms youtube_shorts --count 1 --dry-run
+```
+
+The CLI also accepts:
+
+```bash
+python pipeline.py --niche personal_finance --platforms youtube_shorts --count 2 --style clean_modern --voice narrator_calm --cost-mode library_first
+```
+
+Useful flags:
+
+- `--resume <run_id>` continue a partial run
+- `--force` rerun every stage
+- `--live` require LLM and YouTube secrets
+- `--voice narrator_premium` select the optional ElevenLabs voice
+
+Without `--live`, missing LLM or YouTube secrets keep the run in dry-run.
+Voice still uses free edge-tts unless you force `FACELESS_TTS=mock`.
+
+## Tests
+
+```bash
+pytest
+```
+
+The dry-run test renders a 1080x1920 MP4 with burned captions.
+
+## How to add a niche
+
+1. Add an entry to `configs/niches.yaml` with keywords, seed topics, forbidden
+   topics, default style, default voice, and default platforms.
+2. Reuse an existing style and voice, or add new ones in `styles.yaml` /
+   `voices.yaml`.
+3. Run `python pipeline.py --niche <new_niche> --dry-run`.
+
+No stage code should change.
+
+## How to add a platform
+
+1. Add rules to `configs/platforms_specs.yaml` (length, aspect, caption limits,
+   monetization notes, posting windows).
+2. Regenerate the human-readable copy:
+
+   ```bash
+   python -m faceless_pipeline.tools.render_platform_docs
+   ```
+
+3. Add an account block to `configs/platforms.yaml`. Reference secrets by
+   environment variable name only.
+4. If the platform is new to publishing, implement `ChannelPublisher` and
+   register it in `infrastructure/composition.py`.
+5. Pass the platform key on the CLI.
+
+TikTok already has spec and account entries. Live TikTok upload is still a
+publisher adapter away.
+
+## Secrets
+
+See [docs/secrets.md](docs/secrets.md).
+
+Live YouTube posting needs:
+
+- `LLM_API_KEY` (and optionally `LLM_BASE_URL`, `LLM_MODEL`)
+- `YOUTUBE_CLIENT_ID`
+- `YOUTUBE_CLIENT_SECRET`
+- `YOUTUBE_REFRESH_TOKEN`
+
+Optional:
+
+- `PEXELS_API_KEY`, `PIXABAY_API_KEY` for free stock
+- `ELEVENLABS_API_KEY` only for an ElevenLabs voice
+- `HIGGSFIELD_API_KEY` for optional AI video
+- `YOUTUBE_API_KEY` for richer research
+
+Default TTS does not need a key.
+
+## Daily automation
+
+`.github/workflows/daily-pipeline.yml` runs once a day. It restores the B-roll
+library and run history from the Actions cache, executes the pipeline, and
+uploads run artifacts. Until live secrets exist, the workflow stays in
+dry-run.
+
+## Roadmap
+
+- Durable library storage in S3 or R2 instead of Actions cache
+- TikTok Content Posting API adapter
+- Per-platform asset packs when Shorts and TikTok lengths diverge
+- Stronger research sources (Trends, Creative Center) behind the same ports
+- Performance ingest so ranking can prefer topics that held retention
+- MoviePy assembler as a second `VideoAssembler` adapter
+- Piper/Kokoro model cache in CI for fully offline voice
