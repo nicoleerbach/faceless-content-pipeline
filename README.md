@@ -110,6 +110,7 @@ Dry-run, no API keys, sample vertical video:
 ```bash
 python pipeline.py --niche curious_facts --platforms youtube_shorts --count 1 --dry-run
 python pipeline.py --niche everyday_engineering --platforms youtube_shorts --count 1 --dry-run
+python pipeline.py --niche object_made --platforms youtube_shorts --count 1 --dry-run
 ```
 
 The CLI also accepts:
@@ -182,6 +183,7 @@ Optional:
 - `PEXELS_API_KEY`, `PIXABAY_API_KEY` for free stock
 - `ELEVENLABS_API_KEY` only for an ElevenLabs voice
 - `HIGGSFIELD_API_KEY` for optional AI video
+- `XAI_API_KEY` for Grok Imagine visuals and dramatic xAI TTS
 - `YOUTUBE_API_KEY` for richer research
 
 Default TTS does not need a key.

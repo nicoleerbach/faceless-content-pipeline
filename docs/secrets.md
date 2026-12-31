@@ -40,8 +40,12 @@ repository secrets with the same names.
 | Secret | Used for |
 |---|---|
 | `ELEVENLABS_API_KEY` | Only if a voice in `configs/voices.yaml` sets `provider: elevenlabs` |
-| `HIGGSFIELD_API_KEY` | Optional AI video generation |
+| `HIGGSFIELD_API_KEY` | Higgsfield key, or `KEY_ID:KEY_SECRET` |
+| `HIGGSFIELD_KEY_ID` | Optional Higgsfield key id if not using the combined key |
+| `HIGGSFIELD_KEY_SECRET` | Optional Higgsfield key secret |
 | `HIGGSFIELD_BASE_URL` | Higgsfield API base URL |
+| `HIGGSFIELD_VIDEO_MODEL` | Optional model path, default Wan 3.0 text-to-video |
+| `XAI_API_KEY` | Grok Imagine stills/video, Ken Burns stills, and xAI dramatic TTS |
 
 ## GitHub Actions
 

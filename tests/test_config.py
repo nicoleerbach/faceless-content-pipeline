@@ -9,6 +9,11 @@ def test_catalog_loads_example_niches_and_platform_specs(repo_root):
     assert "animal_behavior" in catalog.niches
     assert "geography" in catalog.niches
     assert catalog.niche("everyday_engineering").default_style == "labeled_diagram"
+    assert catalog.niche("object_made").default_style == "cinematic_story"
+    assert catalog.niche("object_made").script.mode == "cinematic_made"
+    assert "How It's Made" not in catalog.niche("object_made").display_name
+    assert catalog.style("cinematic_story").edit_template == "cinematic"
+    assert catalog.voice("narrator_dramatic").provider == "xai_tts"
     assert catalog.pipeline.cadence.max_shorts_per_day == 2
     assert catalog.pipeline.runtime.review_mode is False
     shorts = catalog.spec("youtube_shorts")

@@ -1,0 +1,68 @@
+import json
+import subprocess
+from pathlib import Path
+
+from faceless_pipeline.infrastructure.composition import build_services
+from faceless_pipeline.orchestration.orchestrator import PipelineOrchestrator
+
+
+def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkeypatch):
+    work = tmp_path / "workspace"
+    _copy_runtime_tree(repo_root, work)
+    monkeypatch.chdir(work)
+    services = build_services(work, dry_run=True, niche_id="object_made")
+    documents = PipelineOrchestrator(services, work).run(
+        niche_id="object_made",
+        platforms=["youtube_shorts"],
+        count=1,
+        style_id="cinematic_story",
+        voice_id="narrator_dramatic",
+    )
+    document = documents[0]
+    assert document.status == "logged"
+    assert document.quality is not None and document.quality.passed
+    video = Path(document.production.cuts["youtube_shorts"].video_path)
+    probe = subprocess.run(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height",
+            "-of",
+            "json",
+            str(video),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    stream = json.loads(probe.stdout)["streams"][0]
+    assert stream["width"] == 1080
+    assert stream["height"] == 1920
+    script = json.loads(Path(document.script.scripts["youtube_shorts"]).read_text(encoding="utf-8"))
+    assert script["script_mode"] == "cinematic_made"
+    roles = [beat["role"] for beat in script["beats"]]
+    assert roles[0] == "opening"
+    assert roles[-1] == "loop"
+    assert 3 <= roles.count("process") <= 5
+    assert "materials" in roles and "surprise" in roles and "in_use" in roles
+    brief = json.loads(Path(document.research.brief_path).read_text(encoding="utf-8"))
+    selected = next(topic for topic in brief["topics"] if topic["topic_id"] == brief["selected_topic_id"])
+    assert selected["sources"]
+    assert selected["materials"]
+    assert selected["process_steps"]
+    pack = json.loads(Path(document.assets.pack_path).read_text(encoding="utf-8"))
+    assert any(clip["source"] == "cinematic_placeholder" for clip in pack["clips"])
+
+
+def _copy_runtime_tree(source: Path, destination: Path) -> None:
+    import shutil
+
+    destination.mkdir(parents=True)
+    for name in ("configs", "prompts", "library"):
+        shutil.copytree(source / name, destination / name)
+    (destination / "runs").mkdir()
+    (destination / "docs").mkdir()
