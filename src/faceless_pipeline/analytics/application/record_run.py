@@ -40,6 +40,7 @@ class RecordRun:
             script_text=_script_text(handoff),
             sources=_sources(handoff),
             gate_results=_gates(handoff),
+            evaluation_scores=_evaluation_scores(handoff),
         )
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(json.dumps(entry.__dict__, indent=2) + "\n", encoding="utf-8")
@@ -63,6 +64,13 @@ def _sources(handoff: HandoffDocument) -> list[dict]:
         if topic.get("topic_id") == brief.get("selected_topic_id"):
             return list(topic.get("sources") or [])
     return []
+
+
+def _evaluation_scores(handoff: HandoffDocument) -> list[dict]:
+    if not handoff.evaluation:
+        return []
+    payload = json.loads(Path(handoff.evaluation.report_path).read_text(encoding="utf-8"))
+    return list(payload.get("checks") or [])
 
 
 def _gates(handoff: HandoffDocument) -> list[dict]:

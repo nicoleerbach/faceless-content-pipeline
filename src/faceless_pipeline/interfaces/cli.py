@@ -50,6 +50,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Hold finished videos for approval instead of posting. Off by default.",
     )
     parser.add_argument("--list-channels", action="store_true", help="Print enabled channel ids as JSON")
+    parser.add_argument(
+        "--evaluate-published",
+        action="store_true",
+        help="Pull post-publish analytics for videos already in run history",
+    )
     parser.add_argument("--root", default=".", help="Repository root")
     return parser
 
@@ -65,6 +70,18 @@ def main(argv: list[str] | None = None) -> int:
     catalog = load_catalog(root)
     if args.list_channels:
         print(__import__("json").dumps([channel.channel_id for channel in catalog.enabled_channels()]))
+        return 0
+    if args.evaluate_published:
+        from faceless_pipeline.evaluation.application.evaluate_published import EvaluatePublished
+        from faceless_pipeline.infrastructure.youtube_analytics import YoutubeAnalyticsReader
+
+        publications = _published_videos(root / catalog.pipeline.paths.runs)
+        EvaluatePublished(YoutubeAnalyticsReader()).execute(
+            publications=publications,
+            destination=root / catalog.pipeline.paths.runs / "evaluation" / "post_publish.jsonl",
+            feedback_path=root / catalog.pipeline.paths.runs / "evaluation" / "feedback.json",
+        )
+        print(f"evaluated {len(publications)} published videos")
         return 0
     channel = catalog.channel(args.channel) if args.channel else None
     if channel is None and args.niche:
@@ -119,6 +136,41 @@ def main(argv: list[str] | None = None) -> int:
             f"dry_run={document.dry_run} video={video}"
         )
     return 0
+
+
+def _published_videos(runs_dir: Path) -> list[dict]:
+    import json
+
+    publications: list[dict] = []
+    if not runs_dir.exists():
+        return publications
+    for receipts in runs_dir.glob("*/publishing/receipts.json"):
+        payload = json.loads(receipts.read_text(encoding="utf-8"))
+        handoff_path = receipts.parents[1] / "handoff.json"
+        handoff = json.loads(handoff_path.read_text(encoding="utf-8")) if handoff_path.exists() else {}
+        report_path = receipts.parents[1] / "evaluation" / "report.json"
+        score = None
+        if report_path.exists():
+            checks = json.loads(report_path.read_text(encoding="utf-8")).get("checks") or []
+            if checks:
+                score = sum(float(item.get("score") or 0.0) for item in checks) / len(checks)
+        script_path = receipts.parents[1] / "script" / "youtube_shorts.json"
+        hook = ""
+        if script_path.exists():
+            beats = json.loads(script_path.read_text(encoding="utf-8")).get("beats") or []
+            hook = str((beats[0] or {}).get("text") or "") if beats else ""
+        for item in payload:
+            if item.get("status") == "published" and item.get("remote_id"):
+                publications.append(
+                    {
+                        "run_id": handoff.get("run_id"),
+                        "video_id": item.get("remote_id"),
+                        "topic_title": (handoff.get("research") or {}).get("selected_title"),
+                        "hook": hook,
+                        "pre_publish_score": score,
+                    }
+                )
+    return publications
 
 
 if __name__ == "__main__":

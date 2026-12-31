@@ -10,12 +10,17 @@ from pathlib import Path
 from faceless_pipeline.assets.application.acl import script_view_from_payload
 from faceless_pipeline.config.loader import ConfigCatalog
 from faceless_pipeline.config.style_picker import choose_style
+from faceless_pipeline.evaluation.application.evaluate_cut import EvaluateCut
+from faceless_pipeline.evaluation.application.rubric import merge_rubric
 from faceless_pipeline.infrastructure.composition import PipelineServices
+from faceless_pipeline.infrastructure.eval_judge import HeuristicJudge, LlmJudge
+from faceless_pipeline.infrastructure.media_probe import FfmpegMediaProbe, sample_frames
 from faceless_pipeline.infrastructure.style_locks import JsonStyleLockStore
 from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
 from faceless_pipeline.orchestration.handoff import (
     AnalyticsHandoff,
     AssetHandoff,
+    EvaluationHandoff,
     HandoffDocument,
     HandoffStore,
     ProductionCutHandoff,
@@ -208,6 +213,16 @@ class PipelineOrchestrator:
                     label="quality",
                 )
             if (force or handoff.status == "production_complete") and handoff.quality and handoff.quality.passed:
+                handoff = self._evaluate(handoff, run_dir, store)
+                if handoff.evaluation and not handoff.evaluation.passed and not handoff.eval_retried:
+                    handoff = self._retry_weakest(handoff, run_dir, store)
+            if (
+                (force or handoff.status in {"production_complete", "evaluation_complete"})
+                and handoff.quality
+                and handoff.quality.passed
+                and handoff.evaluation
+                and handoff.evaluation.passed
+            ):
                 handoff = with_retries(
                     lambda: self._publish(handoff, run_dir, store),
                     attempts=retries,
@@ -564,6 +579,95 @@ class PipelineOrchestrator:
             raise QualityGateFailed("; ".join(item.detail for item in report.blocking_failures()))
         return handoff
 
+    def _evaluate(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
+        assert handoff.production is not None
+        assert handoff.script is not None
+        assert handoff.assets is not None
+        platform = handoff.platforms[0]
+        video_path = Path(handoff.production.cuts[platform].video_path)
+        script_payload = json.loads(Path(handoff.script.scripts[platform]).read_text(encoding="utf-8"))
+        pack = json.loads(Path(handoff.assets.pack_path).read_text(encoding="utf-8"))
+        style = self.catalog.style(handoff.style)
+        spec = self.catalog.spec(platform)
+        evaluation = self.catalog.evaluation
+        rubric = merge_rubric(
+            evaluation.get("defaults") or {},
+            (evaluation.get("channels") or {}).get(handoff.channel),
+            (evaluation.get("styles") or {}).get(handoff.style),
+        )
+        reference = {}
+        if handoff.research:
+            brief = json.loads(Path(handoff.research.brief_path).read_text(encoding="utf-8"))
+            selected = next(topic for topic in brief["topics"] if topic["topic_id"] == brief["selected_topic_id"])
+            reference = selected.get("reference_story") or {}
+        frames = sample_frames(video_path, run_dir / "evaluation" / "frames")
+        judge = HeuristicJudge() if handoff.dry_run else LlmJudge()
+        report = EvaluateCut(FfmpegMediaProbe(), judge, self.services.similarity).execute(
+            run_id=handoff.run_id,
+            channel=handoff.channel,
+            style_id=handoff.style,
+            video_path=video_path,
+            script_payload=script_payload,
+            scenes=list(pack.get("scenes") or []),
+            palette=handoff.palette,
+            style={
+                "caption_size": style.caption.font_size,
+                "caption_margin_v": style.caption.margin_v,
+                "caption_alignment": style.caption.alignment,
+            },
+            spec=spec.model_dump(),
+            rubric=rubric,
+            reference=reference,
+            captions=_caption_cues(Path(handoff.assets.captions_path)),
+            voice_duration=_voice_duration(Path(handoff.assets.voiceover_path)),
+            frame_paths=frames,
+            destination_dir=run_dir / "evaluation",
+            dry_run=handoff.dry_run,
+        )
+        handoff.evaluation = EvaluationHandoff(
+            report_path=str(run_dir / "evaluation" / "report.json"),
+            markdown_path=str(run_dir / "evaluation" / "report.md"),
+            passed=report.passed,
+            retry_stage=report.retry_stage,
+        )
+        if report.passed:
+            handoff.status = "evaluation_complete"
+        store.write(handoff)
+        return handoff
+
+    def _retry_weakest(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
+        rubric = self.catalog.evaluation.get("defaults") or {}
+        retry = rubric.get("retry") or {}
+        if not retry.get("enabled", True) or not handoff.evaluation:
+            raise QualityGateFailed(_eval_failure(handoff))
+        pack = json.loads(Path(handoff.assets.pack_path).read_text(encoding="utf-8")) if handoff.assets else {}
+        cost = pack.get("cost") or {}
+        spent = float(cost.get("spent_usd") or 0.0)
+        cap = float(cost.get("cap_usd") or self.catalog.style(handoff.style).cost_cap_usd)
+        if spent >= cap:
+            raise QualityGateFailed(_eval_failure(handoff) + " Cost cap leaves no room for a retry.")
+        stage = handoff.evaluation.retry_stage or "production"
+        handoff.eval_retried = True
+        if stage == "script":
+            handoff.status = "research_complete"
+            handoff = self._script(handoff, run_dir, store)
+            handoff = self._reference_gate(handoff, run_dir, store)
+            handoff = self._assets(handoff, run_dir, store)
+            handoff = self._production(handoff, run_dir, store)
+        elif stage == "assets":
+            handoff.status = "script_complete"
+            handoff = self._assets(handoff, run_dir, store)
+            handoff = self._production(handoff, run_dir, store)
+        else:
+            handoff.status = "assets_complete"
+            handoff = self._production(handoff, run_dir, store)
+        handoff = self._quality(handoff, run_dir, store)
+        handoff = self._evaluate(handoff, run_dir, store)
+        if not handoff.evaluation or not handoff.evaluation.passed:
+            raise QualityGateFailed(_eval_failure(handoff))
+        store.write(handoff)
+        return handoff
+
     def _publish(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
         assert handoff.production is not None
         assert handoff.script is not None
@@ -630,3 +734,48 @@ class PipelineOrchestrator:
         handoff.status = "logged" if handoff.status != "held_for_review" else "held_for_review"
         store.write(handoff)
         return handoff
+
+
+def _eval_failure(handoff: HandoffDocument) -> str:
+    if not handoff.evaluation:
+        return "Evaluation did not produce a report."
+    payload = json.loads(Path(handoff.evaluation.report_path).read_text(encoding="utf-8"))
+    failed = [item["detail"] for item in payload.get("checks") or [] if not item.get("passed")]
+    return "Evaluation failed: " + "; ".join(failed[:4])
+
+
+def _caption_cues(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    cues: list[dict] = []
+    blocks = path.read_text(encoding="utf-8").strip().split("\n\n")
+    for block in blocks:
+        lines = [line for line in block.splitlines() if line.strip()]
+        timing = next((line for line in lines if "-->" in line), "")
+        if not timing:
+            continue
+        start_raw, end_raw = [part.strip() for part in timing.split("-->")]
+        cues.append({"start": _srt_seconds(start_raw), "end": _srt_seconds(end_raw)})
+    return cues
+
+
+def _srt_seconds(value: str) -> float:
+    hours, minutes, rest = value.replace(",", ".").split(":")
+    return int(hours) * 3600 + int(minutes) * 60 + float(rest)
+
+
+def _voice_duration(path: Path) -> float:
+    if not path.exists():
+        return 0.0
+    import subprocess
+
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    try:
+        return float(result.stdout.strip())
+    except ValueError:
+        return 0.0

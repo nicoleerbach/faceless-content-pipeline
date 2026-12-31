@@ -48,6 +48,7 @@ class ConfigCatalog:
     platform_specs: dict[str, PlatformSpec]
     platform_accounts: dict[str, PlatformAccountConfig]
     channels: dict[str, Channel]
+    evaluation: dict
 
     def niche(self, niche_id: str) -> NicheConfig:
         try:
@@ -116,6 +117,7 @@ def load_catalog(root: Path | None = None) -> ConfigCatalog:
     specs = PlatformSpecsFile.model_validate(_read_yaml(configs / "platforms_specs.yaml")).platforms
     accounts = PlatformsFile.model_validate(_read_yaml(configs / "platforms.yaml")).accounts
     channel_configs = ChannelsFile.model_validate(_read_yaml(configs / "channels.yaml")).channels
+    evaluation = _read_yaml(configs / "evaluation.yaml")
 
     for niche_id, niche in niches.items():
         if niche.default_style not in styles and niche.default_style != "cinematic_story":
@@ -146,6 +148,7 @@ def load_catalog(root: Path | None = None) -> ConfigCatalog:
         platform_specs=specs,
         platform_accounts=accounts,
         channels=channels,
+        evaluation=evaluation,
     )
 
 

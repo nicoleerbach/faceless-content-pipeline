@@ -18,6 +18,7 @@ StageName = Literal[
     "script_complete",
     "assets_complete",
     "production_complete",
+    "evaluation_complete",
     "publish_complete",
     "logged",
     "held_for_review",
@@ -71,6 +72,13 @@ class QualityHandoff(BaseModel):
     contains_synthetic_media: bool = False
 
 
+class EvaluationHandoff(BaseModel):
+    report_path: str
+    markdown_path: str
+    passed: bool
+    retry_stage: str = ""
+
+
 class HandoffDocument(BaseModel):
     schema_version: str = "1.0"
     run_id: str
@@ -92,6 +100,8 @@ class HandoffDocument(BaseModel):
     publish: PublishHandoff | None = None
     analytics: AnalyticsHandoff | None = None
     quality: QualityHandoff | None = None
+    evaluation: EvaluationHandoff | None = None
+    eval_retried: bool = False
     review_mode: bool = False
     palette: dict[str, str] = Field(default_factory=dict)
     errors: list[str] = Field(default_factory=list)

@@ -22,3 +22,4 @@ class RunLedgerEntry:
     script_text: str = ""
     sources: list[dict] = field(default_factory=list)
     gate_results: list[dict] = field(default_factory=list)
+    evaluation_scores: list[dict] = field(default_factory=list)
