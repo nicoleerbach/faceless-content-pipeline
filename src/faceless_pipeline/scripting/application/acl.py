@@ -12,6 +12,8 @@ class ScriptingTopic:
     hook: str
     keywords: list[str]
     sources: list[dict]
+    materials: list[str]
+    process_steps: list[str]
 
 
 def topic_from_brief_payload(payload: dict) -> ScriptingTopic:
@@ -24,5 +26,7 @@ def topic_from_brief_payload(payload: dict) -> ScriptingTopic:
                 hook=topic["hook"],
                 keywords=list(topic.get("keywords") or []),
                 sources=list(topic.get("sources") or []),
+                materials=list(topic.get("materials") or []),
+                process_steps=list(topic.get("process_steps") or []),
             )
     raise ValueError("Selected topic is missing from the research brief")

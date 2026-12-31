@@ -25,6 +25,8 @@ class ScriptComposer(Protocol):
         prompt_template: str,
         sources: list[dict],
         unsupported_claims: list[str] | None = None,
+        script_mode: str = "explainer",
+        art_direction: str = "",
     ) -> PlatformScript:
         """Write one platform script."""
 

@@ -47,6 +47,7 @@ class WritePlatformScripts:
         target_length_sec: float | None,
         prompt_template: str,
         destination_dir: Path,
+        art_direction: str = "",
     ) -> dict[str, PlatformScript]:
         destination_dir.mkdir(parents=True, exist_ok=True)
         written: dict[str, PlatformScript] = {}
@@ -64,7 +65,11 @@ class WritePlatformScripts:
             spec = specs[platform_id]
             length = target_length_sec or float(spec.preferred_length_sec)
             length = min(max(length, spec.min_length_sec), spec.max_length_sec)
-            budget = WordBudget.from_duration(Duration(length))
+            cinematic = niche.script.mode in {"cinematic_story", "cinematic_made"}
+            wpm = 110 if cinematic else 150
+            budget = WordBudget.from_duration(Duration(length), words_per_minute=wpm)
+            if cinematic:
+                budget = WordBudget(target_words=max(budget.target_words, 40), max_words=max(budget.max_words, 80))
             script = self._compose_until_supported(
                 niche=niche,
                 topic=topic,
@@ -77,6 +82,7 @@ class WritePlatformScripts:
                 title_max=spec.title_max_chars,
                 monetization_notes=spec.monetization_notes,
                 content_notes=spec.content_notes,
+                art_direction=art_direction,
             )
             path = destination_dir / f"{platform_id}.json"
             self.store.save(script, path)
@@ -97,6 +103,7 @@ class WritePlatformScripts:
         title_max: int,
         monetization_notes: str,
         content_notes: str,
+        art_direction: str = "",
     ) -> PlatformScript:
         unsupported: list[str] = []
         last_detail = "Script failed quality gates."
@@ -127,8 +134,11 @@ class WritePlatformScripts:
                 prompt_template=prompt_template,
                 sources=source_payload,
                 unsupported_claims=unsupported,
+                script_mode=niche.script.mode,
+                art_direction=art_direction,
             )
             script.sources = source_payload
+            script.script_mode = niche.script.mode
             self.constraints.validate(script, budget, title_max)
             if self.similarity is None:
                 return script

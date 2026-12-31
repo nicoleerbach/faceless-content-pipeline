@@ -4,6 +4,7 @@ from faceless_pipeline.quality.domain.services import (
     DisclosurePolicy,
     FactSupportPolicy,
     NoveltyPolicy,
+    StoryStructurePolicy,
     VisualVarietyPolicy,
 )
 
@@ -15,5 +16,6 @@ __all__ = [
     "NoveltyPolicy",
     "QualityReport",
     "SourceCitation",
+    "StoryStructurePolicy",
     "VisualVarietyPolicy",
 ]

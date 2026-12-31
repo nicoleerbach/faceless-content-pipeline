@@ -32,6 +32,8 @@ class SeedTopic(BaseModel):
     hook: str
     keywords: list[str] = Field(default_factory=list)
     sources: list[SeedSource] = Field(default_factory=list)
+    materials: list[str] = Field(default_factory=list)
+    process_steps: list[str] = Field(default_factory=list)
 
 
 class NicheResearchConfig(BaseModel):
@@ -44,6 +46,7 @@ class NicheScriptConfig(BaseModel):
     prompt: str
     tone: str
     cta: str
+    mode: Literal["explainer", "cinematic_story", "cinematic_made"] = "explainer"
 
 
 class NicheConfig(BaseModel):
@@ -92,6 +95,8 @@ class StylePacing(BaseModel):
 class StyleMusic(BaseModel):
     enabled: bool = True
     volume: float = Field(ge=0, le=1)
+    ducking: bool = False
+    library_track: str | None = None
 
 
 class StyleConfig(BaseModel):
@@ -102,7 +107,12 @@ class StyleConfig(BaseModel):
     pacing: StylePacing
     music: StyleMusic
     visual_fallback_chain: list[str]
-    visual_mode: Literal["broll", "labeled_diagram"] = "broll"
+    visual_mode: Literal["broll", "labeled_diagram", "cinematic"] = "broll"
+    script_mode: Literal["explainer", "cinematic_story"] = "explainer"
+    edit_template: Literal["standard", "cinematic"] = "standard"
+    art_direction: str = ""
+    cost_cap_usd: float = Field(default=2.50, ge=0)
+    dry_run_length_sec: int | None = Field(default=None, ge=8, le=60)
 
 
 class StylesFile(BaseModel):
@@ -117,7 +127,7 @@ class VoiceMockConfig(BaseModel):
 
 class VoiceConfig(BaseModel):
     display_name: str
-    provider: Literal["edge_tts", "piper", "elevenlabs", "mock"]
+    provider: Literal["edge_tts", "piper", "elevenlabs", "xai_tts", "mock"]
     provider_voice_id: str
     language: str = "en"
     speaking_rate: float = Field(gt=0, le=2)
@@ -259,7 +269,7 @@ class LlmProviderConfig(BaseModel):
 
 
 class TtsProviderConfig(BaseModel):
-    default_adapter: Literal["edge_tts", "piper", "elevenlabs", "mock"] = "edge_tts"
+    default_adapter: Literal["edge_tts", "piper", "elevenlabs", "xai_tts", "mock"] = "edge_tts"
     fallback_adapters: list[str] = Field(default_factory=lambda: ["piper", "mock"])
     elevenlabs_api_key_env: str = "ELEVENLABS_API_KEY"
     piper_model_env: str = "PIPER_MODEL"
@@ -270,6 +280,8 @@ class VisualProviderConfig(BaseModel):
     pixabay_api_key_env: str
     higgsfield_api_key_env: str
     higgsfield_base_url_env: str
+    xai_api_key_env: str = "XAI_API_KEY"
+    max_usd_per_video: float = Field(default=2.50, ge=0)
 
 
 class ResearchProviderConfig(BaseModel):
