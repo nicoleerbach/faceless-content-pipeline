@@ -51,6 +51,8 @@ class WritePlatformScripts:
         prompt_template: str,
         destination_dir: Path,
         art_direction: str = "",
+        layouts: list[str] | None = None,
+        motions: list[str] | None = None,
     ) -> dict[str, PlatformScript]:
         destination_dir.mkdir(parents=True, exist_ok=True)
         written: dict[str, PlatformScript] = {}
@@ -91,6 +93,8 @@ class WritePlatformScripts:
                 monetization_notes=spec.monetization_notes,
                 content_notes=spec.content_notes,
                 art_direction=art_direction,
+                layouts=layouts,
+                motions=motions,
             )
             path = destination_dir / f"{platform_id}.json"
             self.store.save(script, path)
@@ -112,6 +116,8 @@ class WritePlatformScripts:
         monetization_notes: str,
         content_notes: str,
         art_direction: str = "",
+        layouts: list[str] | None = None,
+        motions: list[str] | None = None,
     ) -> PlatformScript:
         unsupported: list[str] = []
         last_detail = "Script failed quality gates."
@@ -149,7 +155,7 @@ class WritePlatformScripts:
             script.sources = source_payload
             script.script_mode = niche.script.mode
             hero = topic.keywords[0] if topic.keywords else topic.title
-            script = self.scene_plan.complete(script, hero_object=hero)
+            script = self.scene_plan.complete(script, hero_object=hero, layouts=layouts, motions=motions)
             self.constraints.validate(script, budget, title_max)
             if niche.script.mode == "reference_story":
                 fidelity = ReferenceFidelityPolicy().evaluate(

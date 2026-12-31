@@ -10,11 +10,13 @@ from faceless_pipeline.analytics.application.record_run import RecordRun
 from faceless_pipeline.assets.application.source_assets import SourceAssets
 from faceless_pipeline.assets.domain.cost import CostBudget
 from faceless_pipeline.config.loader import ConfigCatalog, load_catalog
+from faceless_pipeline.config.style_picker import choose_style
 from faceless_pipeline.infrastructure.archive import (
     JsonCadenceLedger,
     JsonClipUsageLedger,
     JsonlScriptArchive,
 )
+from faceless_pipeline.infrastructure.channel_secrets import resolve_youtube_secrets
 from faceless_pipeline.infrastructure.cinematic_visuals import (
     CinematicPlaceholderProvider,
     GrokImagineVisualProvider,
@@ -42,6 +44,8 @@ from faceless_pipeline.infrastructure.research_sources import (
     YoutubeSearchHarvester,
 )
 from faceless_pipeline.infrastructure.similarity import TokenCosineSimilarity
+from faceless_pipeline.infrastructure.source_strategies import ConfiguredSourceStrategy
+from faceless_pipeline.infrastructure.style_locks import JsonStyleLockStore
 from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
 from faceless_pipeline.infrastructure.visuals import (
     DiagramVisualProvider,
@@ -76,10 +80,17 @@ class PipelineServices:
     similarity: TokenCosineSimilarity
 
 
-def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServices:
+def build_services(
+    root: Path,
+    *,
+    dry_run: bool,
+    niche_id: str,
+    channel_id: str | None = None,
+) -> PipelineServices:
     load_dotenv(root / ".env")
     catalog = load_catalog(root)
     niche = catalog.niche(niche_id)
+    channel = catalog.channel(channel_id) if channel_id else catalog.channel_for_niche(niche_id)
     llm = None if dry_run else llm_client_from_env(
         catalog.pipeline.providers.llm.default_base_url,
         catalog.pipeline.providers.llm.default_model,
@@ -100,32 +111,58 @@ def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServi
         )
         composer = LlmScriptComposer(llm)
 
+    strategy_name = channel.source.strategy if channel else "topic_research"
     harvesters = []
-    if not dry_run:
+    if not dry_run and strategy_name == "topic_research":
         harvesters = [
             RedditHarvester(catalog.pipeline.providers.research.reddit_user_agent),
             YoutubeSearchHarvester(),
         ]
 
-    voice = catalog.voice(niche.default_voice)
+    voice_id = channel.voice if channel else niche.default_voice
+    voice = catalog.voice(voice_id)
     library = FilesystemBrollLibrary(root / catalog.pipeline.paths.library)
     archive = JsonlScriptArchive(root / catalog.pipeline.paths.runs / "script_archive.jsonl")
     clip_usage = JsonClipUsageLedger(root / catalog.pipeline.paths.runs / "clip_usage.jsonl")
     cadence = JsonCadenceLedger(root / catalog.pipeline.paths.runs / "cadence.jsonl")
     similarity = TokenCosineSimilarity()
     quality = catalog.pipeline.quality
-    style = catalog.style(niche.default_style)
+    locks = JsonStyleLockStore(root / catalog.pipeline.paths.runs / "style_locks.json")
+    style_id = choose_style(
+        channel=channel,
+        niche=niche,
+        styles=catalog.styles,
+        locked_style=locks.get(channel.channel_id) if channel else "",
+    )
+    style = catalog.style(style_id)
+    channel_cap = channel.cost_cap_usd if channel else style.cost_cap_usd
     budget = CostBudget(
-        cap_usd=min(style.cost_cap_usd, catalog.pipeline.providers.visuals.max_usd_per_video)
+        cap_usd=min(channel_cap, style.cost_cap_usd, catalog.pipeline.providers.visuals.max_usd_per_video)
+    )
+    resolved = resolve_youtube_secrets(channel.secrets) if channel else None
+    youtube_ready = (
+        resolved.present()
+        if resolved
+        else youtube_secrets_present()
     )
     publishers = {
         "youtube_shorts": (
-            YoutubePublisher()
-            if (not dry_run and youtube_secrets_present())
+            YoutubePublisher(
+                client_id_env=resolved.client_id_env if resolved else "YOUTUBE_CLIENT_ID",
+                client_secret_env=resolved.client_secret_env if resolved else "YOUTUBE_CLIENT_SECRET",
+                refresh_token_env=resolved.refresh_token_env if resolved else "YOUTUBE_REFRESH_TOKEN",
+            )
+            if (not dry_run and youtube_ready)
             else DryRunPublisher("youtube_shorts")
         ),
         "tiktok": DryRunPublisher("tiktok"),
     }
+    reference_dir = ""
+    if channel and channel.source.reference_dir:
+        reference_dir = channel.source.reference_dir
+    elif niche.reference_dir:
+        reference_dir = niche.reference_dir
+    source_strategy = ConfiguredSourceStrategy(channel.source, root) if channel else None
     return PipelineServices(
         catalog=catalog,
         discover=DiscoverTopics(
@@ -135,9 +172,9 @@ def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServi
             archive=archive,
             similarity=similarity,
             topic_novelty_threshold=quality.topic_novelty_threshold,
-            reference_library=YamlReferenceStoryLibrary(root / niche.reference_dir)
-            if niche.reference_dir
-            else None,
+            reference_library=YamlReferenceStoryLibrary(root / reference_dir) if reference_dir else None,
+            source_strategy=source_strategy,
+            dry_run=dry_run,
         ),
         write_scripts=WritePlatformScripts(
             composer,
@@ -174,6 +211,11 @@ def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServi
     )
 
 
-def secrets_ready_for_live() -> bool:
+def secrets_ready_for_live(channel_id: str | None = None, root: Path | None = None) -> bool:
     """Live posting needs an LLM key and YouTube OAuth. TTS and stock have free defaults."""
-    return bool(os.getenv("LLM_API_KEY", "").strip()) and youtube_secrets_present()
+    if not os.getenv("LLM_API_KEY", "").strip():
+        return False
+    if channel_id and root is not None:
+        channel = load_catalog(root).channel(channel_id)
+        return resolve_youtube_secrets(channel.secrets).present()
+    return youtube_secrets_present()

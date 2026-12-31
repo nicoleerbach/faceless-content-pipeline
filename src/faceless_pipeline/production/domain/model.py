@@ -31,6 +31,10 @@ class Timeline:
     music_ducking: bool = False
     push_in: bool = False
     fonts_dir: Path | None = None
+    setup_font_file: str = "Inter-ExtraBold.ttf"
+    impact_font_file: str = "GreatVibes-Regular.ttf"
+    setup_font_size: int = 156
+    impact_font_size: int = 360
     caption_size: int = 62
     caption_margin_v: int = 320
     caption_spacing: float = 0

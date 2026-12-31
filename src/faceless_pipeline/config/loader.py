@@ -6,7 +6,10 @@ from typing import Any
 
 import yaml
 
+from faceless_pipeline.channels.domain.model import Channel, ChannelSecrets, ChannelSource
 from faceless_pipeline.config.schemas import (
+    ChannelConfig,
+    ChannelsFile,
     NicheConfig,
     NichesFile,
     PipelineConfig,
@@ -44,6 +47,7 @@ class ConfigCatalog:
     voices: dict[str, VoiceConfig]
     platform_specs: dict[str, PlatformSpec]
     platform_accounts: dict[str, PlatformAccountConfig]
+    channels: dict[str, Channel]
 
     def niche(self, niche_id: str) -> NicheConfig:
         try:
@@ -53,10 +57,12 @@ class ConfigCatalog:
             raise ConfigError(f"Unknown niche '{niche_id}'. Known: {known}") from exc
 
     def style(self, style_id: str) -> StyleConfig:
+        resolved = "forged_story" if style_id == "cinematic_story" else style_id
         try:
-            return self.styles[style_id]
+            return self.styles[resolved]
         except KeyError as exc:
-            raise ConfigError(f"Unknown style '{style_id}'") from exc
+            known = ", ".join(sorted(self.styles))
+            raise ConfigError(f"Unknown style '{style_id}'. Known: {known}") from exc
 
     def voice(self, voice_id: str) -> VoiceConfig:
         try:
@@ -69,6 +75,23 @@ class ConfigCatalog:
             return self.platform_specs[platform_id]
         except KeyError as exc:
             raise ConfigError(f"Unknown platform spec '{platform_id}'") from exc
+
+    def channel(self, channel_id: str) -> Channel:
+        try:
+            return self.channels[channel_id]
+        except KeyError as exc:
+            known = ", ".join(sorted(self.channels))
+            raise ConfigError(f"Unknown channel '{channel_id}'. Known: {known}") from exc
+
+    def enabled_channels(self) -> list[Channel]:
+        return [channel for channel in self.channels.values() if channel.enabled]
+
+    def channel_for_niche(self, niche_id: str) -> Channel | None:
+        matches = [channel for channel in self.channels.values() if channel.niche_id == niche_id]
+        enabled = [channel for channel in matches if channel.enabled]
+        if enabled:
+            return enabled[0]
+        return matches[0] if matches else None
 
     def account(self, platform_id: str) -> PlatformAccountConfig:
         try:
@@ -92,9 +115,12 @@ def load_catalog(root: Path | None = None) -> ConfigCatalog:
     voices = VoicesFile.model_validate(_read_yaml(configs / "voices.yaml")).voices
     specs = PlatformSpecsFile.model_validate(_read_yaml(configs / "platforms_specs.yaml")).platforms
     accounts = PlatformsFile.model_validate(_read_yaml(configs / "platforms.yaml")).accounts
+    channel_configs = ChannelsFile.model_validate(_read_yaml(configs / "channels.yaml")).channels
 
     for niche_id, niche in niches.items():
-        if niche.default_style not in styles:
+        if niche.default_style not in styles and niche.default_style != "cinematic_story":
+            raise ConfigError(f"Niche '{niche_id}' references unknown style '{niche.default_style}'")
+        if niche.default_style == "cinematic_story" and "forged_story" not in styles:
             raise ConfigError(f"Niche '{niche_id}' references unknown style '{niche.default_style}'")
         if niche.default_voice not in voices:
             raise ConfigError(f"Niche '{niche_id}' references unknown voice '{niche.default_voice}'")
@@ -106,6 +132,11 @@ def load_catalog(root: Path | None = None) -> ConfigCatalog:
         if platform_id not in specs:
             raise ConfigError(f"Account '{platform_id}' has no matching platform spec")
 
+    channels = {
+        channel_id: _channel_from_config(channel_id, config, niches, styles, voices, specs)
+        for channel_id, config in channel_configs.items()
+    }
+
     return ConfigCatalog(
         root=repo_root,
         pipeline=pipeline,
@@ -114,4 +145,61 @@ def load_catalog(root: Path | None = None) -> ConfigCatalog:
         voices=voices,
         platform_specs=specs,
         platform_accounts=accounts,
+        channels=channels,
+    )
+
+
+def _channel_from_config(
+    channel_id: str,
+    config: ChannelConfig,
+    niches: dict[str, NicheConfig],
+    styles: dict[str, StyleConfig],
+    voices: dict[str, VoiceConfig],
+    specs: dict[str, PlatformSpec],
+) -> Channel:
+    if config.niche not in niches:
+        raise ConfigError(f"Channel '{channel_id}' references unknown niche '{config.niche}'")
+    if config.style != "auto" and config.style not in styles and config.style != "cinematic_story":
+        known = ", ".join(sorted(styles))
+        raise ConfigError(f"Channel '{channel_id}' references unknown style '{config.style}'. Known: {known}")
+    if config.style == "cinematic_story" and "forged_story" not in styles:
+        raise ConfigError(f"Channel '{channel_id}' references unknown style '{config.style}'")
+    for style_id in config.allowed_styles:
+        if style_id not in styles and style_id != "cinematic_story":
+            raise ConfigError(f"Channel '{channel_id}' allowed style '{style_id}' is unknown")
+    if config.style_variation and not config.allowed_styles:
+        raise ConfigError(f"Channel '{channel_id}' enables style variation without allowed_styles")
+    if config.voice not in voices:
+        raise ConfigError(f"Channel '{channel_id}' references unknown voice '{config.voice}'")
+    for platform in config.platforms:
+        if platform not in specs:
+            raise ConfigError(f"Channel '{channel_id}' references unknown platform '{platform}'")
+    return Channel(
+        channel_id=channel_id,
+        enabled=config.enabled,
+        display_name=config.display_name,
+        handle=config.handle,
+        niche_id=config.niche,
+        platforms=tuple(config.platforms),
+        style="forged_story" if config.style == "cinematic_story" else config.style,
+        voice=config.voice,
+        style_variation=config.style_variation,
+        allowed_styles=tuple(
+            "forged_story" if style_id == "cinematic_story" else style_id for style_id in config.allowed_styles
+        ),
+        cost_mode=config.cost_mode,
+        cost_cap_usd=config.cost_cap_usd,
+        count=config.count,
+        max_per_day=config.cadence.max_per_day,
+        source=ChannelSource(
+            strategy=config.source.strategy,
+            reference_dir=config.source.reference_dir,
+            path=config.source.path,
+            url=config.source.url,
+            fixture=config.source.fixture,
+        ),
+        secrets=ChannelSecrets(
+            prefix=config.secrets.prefix,
+            fallback_unprefixed=config.secrets.fallback_unprefixed,
+        ),
     )

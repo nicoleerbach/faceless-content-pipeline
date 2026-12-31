@@ -34,6 +34,10 @@ class RenderMasterCut:
         timeline.music_ducking = style.music.ducking
         timeline.push_in = style.pacing.ken_burns
         timeline.fonts_dir = Path(style.fonts_dir)
+        timeline.setup_font_file = style.type.setup_file
+        timeline.impact_font_file = style.type.impact_file
+        timeline.setup_font_size = style.type.setup_size
+        timeline.impact_font_size = style.type.impact_size
         timeline.accent_color = style.accent_color
         timeline.text_color = style.text_color
         timeline.background_color = style.background_color

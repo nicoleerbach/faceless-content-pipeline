@@ -15,7 +15,7 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
         niche_id="object_origins",
         platforms=["youtube_shorts"],
         count=1,
-        style_id="cinematic_story",
+        style_id="forged_story",
         voice_id="narrator_dramatic",
     )
     document = documents[0]

@@ -53,6 +53,7 @@ class NicheScriptConfig(BaseModel):
 class NicheConfig(BaseModel):
     display_name: str
     description: str
+    tags: list[str] = Field(default_factory=list)
     language: str = "en"
     default_style: str
     default_voice: str
@@ -122,8 +123,15 @@ class StylePalette(BaseModel):
 class StyleType(BaseModel):
     setup_font: str = "Inter"
     impact_font: str = "Great Vibes"
+    setup_file: str = "Inter-ExtraBold.ttf"
+    impact_file: str = "GreatVibes-Regular.ttf"
     setup_size: int = Field(default=156, ge=36, le=220)
     impact_size: int = Field(default=360, ge=72, le=460)
+
+
+class StyleVisualPrompts(BaseModel):
+    hero: str = ""
+    context: str = ""
 
 
 class StyleSfx(BaseModel):
@@ -154,6 +162,10 @@ class StyleConfig(BaseModel):
     palette: StylePalette = Field(default_factory=StylePalette)
     type: StyleType = Field(default_factory=StyleType)
     sfx: StyleSfx = Field(default_factory=StyleSfx)
+    tags: list[str] = Field(default_factory=list)
+    layouts: list[str] = Field(default_factory=list)
+    motions: list[str] = Field(default_factory=list)
+    visual_prompts: StyleVisualPrompts = Field(default_factory=StyleVisualPrompts)
 
 
 class StylesFile(BaseModel):
@@ -260,6 +272,52 @@ class PlatformAccountConfig(BaseModel):
     hashtags: list[str] = Field(default_factory=list)
     title_template: str
     description_template: str
+
+
+class ChannelCadenceConfig(BaseModel):
+    max_per_day: int = Field(default=2, ge=1, le=6)
+
+
+class ChannelSourceConfig(BaseModel):
+    strategy: Literal["reference_story", "topic_research", "document_folder", "rss", "web", "api"]
+    reference_dir: str = ""
+    path: str = ""
+    url: str = ""
+    fixture: str = ""
+
+
+class ChannelBrandingConfig(BaseModel):
+    channel_name: str
+    channel_handle: str = ""
+
+
+class ChannelSecretsConfig(BaseModel):
+    prefix: str
+    fallback_unprefixed: bool = False
+
+
+class ChannelConfig(BaseModel):
+    enabled: bool = True
+    display_name: str
+    handle: str = ""
+    niche: str
+    platforms: list[str]
+    style: str
+    style_variation: bool = False
+    allowed_styles: list[str] = Field(default_factory=list)
+    voice: str
+    cost_mode: Literal["library_first", "balanced", "quality"] = "library_first"
+    cost_cap_usd: float = Field(default=1.50, ge=0)
+    count: int = Field(default=1, ge=1, le=6)
+    cadence: ChannelCadenceConfig = Field(default_factory=ChannelCadenceConfig)
+    source: ChannelSourceConfig
+    branding: ChannelBrandingConfig
+    secrets: ChannelSecretsConfig
+
+
+class ChannelsFile(BaseModel):
+    schema_version: str
+    channels: dict[str, ChannelConfig]
 
 
 class PlatformsFile(BaseModel):

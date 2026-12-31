@@ -8,6 +8,7 @@ Infrastructure adapters sit outside the domain.
 
 | Context | Ubiquitous language | Aggregate | Responsibility |
 |---|---|---|---|
+| Channels | Channel, source strategy, secret prefix | `Channel` | Bind niche, source material, branding, cadence, and credentials |
 | Topic discovery | Topic, hook, research brief | `ResearchBrief` | Harvest and rank topics for a niche |
 | Scripting | Beat, word budget, platform script | `PlatformScript` | Write a platform-aware spoken script |
 | Asset sourcing | Visual need, B-roll clip, asset pack | `BrollLibrary`, `AssetPack` | Voice, library-first visuals, captions, music |

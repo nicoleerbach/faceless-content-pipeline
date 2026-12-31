@@ -1,0 +1,54 @@
+# A channel binds niche, source strategy, publishing identity, cadence, and secrets.
+# Adding a channel is a config change plus secrets. See docs/adding-a-channel.md.
+
+schema_version: "1.0"
+
+channels:
+  forged_story:
+    enabled: true
+    display_name: Forged Story
+    handle: "@ForgedStory"
+    niche: object_origins
+    platforms:
+      - youtube_shorts
+    style: forged_story
+    voice: narrator_dramatic
+    cost_mode: quality
+    cost_cap_usd: 1.50
+    count: 1
+    cadence:
+      max_per_day: 2
+    source:
+      strategy: reference_story
+      reference_dir: references/object_origins
+    branding:
+      channel_name: Forged Story
+      channel_handle: "@ForgedStory"
+    secrets:
+      prefix: YOUTUBE_FORGED_STORY
+      fallback_unprefixed: true
+
+  curious_desk:
+    enabled: false
+    display_name: Curious Desk
+    handle: "@CuriousDesk"
+    niche: curious_facts
+    platforms:
+      - youtube_shorts
+    style: auto
+    style_variation: false
+    allowed_styles: []
+    voice: narrator_calm
+    cost_mode: library_first
+    cost_cap_usd: 0.50
+    count: 1
+    cadence:
+      max_per_day: 1
+    source:
+      strategy: topic_research
+    branding:
+      channel_name: Curious Desk
+      channel_handle: "@CuriousDesk"
+    secrets:
+      prefix: YOUTUBE_CURIOUS_DESK
+      fallback_unprefixed: false

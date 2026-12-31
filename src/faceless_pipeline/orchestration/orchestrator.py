@@ -9,7 +9,9 @@ from pathlib import Path
 
 from faceless_pipeline.assets.application.acl import script_view_from_payload
 from faceless_pipeline.config.loader import ConfigCatalog
+from faceless_pipeline.config.style_picker import choose_style
 from faceless_pipeline.infrastructure.composition import PipelineServices
+from faceless_pipeline.infrastructure.style_locks import JsonStyleLockStore
 from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
 from faceless_pipeline.orchestration.handoff import (
     AnalyticsHandoff,
@@ -72,12 +74,13 @@ class PipelineOrchestrator:
         force: bool = False,
         review_mode: bool | None = None,
         topic: str | None = None,
+        channel_id: str | None = None,
     ) -> list[HandoffDocument]:
+        channel = self.catalog.channel(channel_id) if channel_id else self.catalog.channel_for_niche(niche_id)
         niche = self.catalog.niche(niche_id)
-        style = style_id or niche.default_style
-        voice = voice_id or niche.default_voice
-        mode = cost_mode or niche.cost_mode
-        self.catalog.style(style)
+        locks = JsonStyleLockStore(self.root / self.catalog.pipeline.paths.runs / "style_locks.json")
+        voice = voice_id or (channel.voice if channel else niche.default_voice)
+        mode = cost_mode or (channel.cost_mode if channel else niche.cost_mode)
         self.catalog.voice(voice)
         for platform in platforms:
             self.catalog.spec(platform)
@@ -86,6 +89,18 @@ class PipelineOrchestrator:
         documents: list[HandoffDocument] = []
         for index in range(1, count + 1):
             run_id = RunId(resume_run_id) if resume_run_id and count == 1 else RunId.new(niche_id)
+            locked = locks.get(channel.channel_id) if channel else ""
+            style = choose_style(
+                channel=channel,
+                niche=niche,
+                styles=self.catalog.styles,
+                locked_style=locked,
+                video_index=index,
+                requested_style=style_id,
+            )
+            self.catalog.style(style)
+            if channel and channel.style == "auto" and not channel.style_variation and not locked:
+                locks.lock(channel.channel_id, style)
             documents.append(
                 self._run_one(
                     run_id=run_id,
@@ -101,6 +116,7 @@ class PipelineOrchestrator:
                     if review_mode is None
                     else review_mode,
                     topic=topic or "",
+                    channel_id=channel.channel_id if channel else "",
                 )
             )
         return documents
@@ -119,6 +135,7 @@ class PipelineOrchestrator:
         force: bool,
         review_mode: bool,
         topic: str = "",
+        channel_id: str = "",
     ) -> HandoffDocument:
         run_dir = self.root / self.catalog.pipeline.paths.runs / run_id.value
         store = HandoffStore(run_dir)
@@ -145,6 +162,7 @@ class PipelineOrchestrator:
                 count_index=count_index,
                 review_mode=review_mode,
                 topic=topic,
+                channel=channel_id,
             )
             store.write(handoff)
             self._enforce_cadence(handoff)
@@ -256,7 +274,9 @@ class PipelineOrchestrator:
             target_length_sec=handoff.target_length_sec,
             prompt_template=prompt,
             destination_dir=run_dir / "script",
-            art_direction=self.catalog.style(handoff.style).art_direction,
+            art_direction=self._art_direction(handoff.style),
+            layouts=list(self.catalog.style(handoff.style).layouts),
+            motions=list(self.catalog.style(handoff.style).motions),
         )
         handoff.script = ScriptHandoff(
             scripts={platform: str(run_dir / "script" / f"{platform}.json") for platform in scripts},
@@ -387,14 +407,41 @@ class PipelineOrchestrator:
         store.write(handoff)
         return handoff
 
+    def _art_direction(self, style_id: str) -> str:
+        style = self.catalog.style(style_id)
+        prompts = " ".join(
+            part for part in (style.art_direction, style.visual_prompts.hero, style.visual_prompts.context) if part
+        )
+        return prompts.strip()
+
+    def _accounts_for(self, handoff: HandoffDocument) -> dict:
+        accounts = dict(self.catalog.platform_accounts)
+        if not handoff.channel:
+            return accounts
+        channel = self.catalog.channel(handoff.channel)
+        youtube = accounts.get("youtube_shorts")
+        if youtube is None:
+            return accounts
+        accounts["youtube_shorts"] = youtube.model_copy(
+            update={
+                "channel_name": channel.display_name,
+                "channel_handle": channel.handle,
+            }
+        )
+        return accounts
+
     def _enforce_cadence(self, handoff: HandoffDocument) -> None:
         cadence = self.catalog.pipeline.cadence
         if handoff.dry_run and not cadence.apply_to_dry_run:
             return
-        posted = self.services.cadence.count_for_day(datetime.now(UTC).date().isoformat())
+        channel = self.catalog.channel(handoff.channel) if handoff.channel else None
+        posted = self.services.cadence.count_for_day(
+            datetime.now(UTC).date().isoformat(),
+            channel_id=handoff.channel,
+        )
         result = CadencePolicy().evaluate(
             posted_today=posted,
-            max_per_day=cadence.max_shorts_per_day,
+            max_per_day=channel.max_per_day if channel else cadence.max_shorts_per_day,
         )
         if not result.passed:
             raise QualityGateFailed(result.detail)
@@ -529,7 +576,7 @@ class PipelineOrchestrator:
             platforms=handoff.platforms,
             cuts={platform: Path(cut.video_path) for platform, cut in handoff.production.cuts.items()},
             scripts=scripts,
-            accounts=self.catalog.platform_accounts,
+            accounts=self._accounts_for(handoff),
             specs=self.catalog.platform_specs,
             dry_run=handoff.dry_run,
             destination=receipts_path,
@@ -550,6 +597,7 @@ class PipelineOrchestrator:
                 self.services.cadence.record(
                     day=datetime.now(UTC).date().isoformat(),
                     run_id=handoff.run_id,
+                    channel_id=handoff.channel,
                 )
         store.write(handoff)
         return handoff

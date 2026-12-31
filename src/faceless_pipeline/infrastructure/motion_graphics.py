@@ -23,6 +23,10 @@ def render_motion_picture(
     duration: float,
     destination: Path,
     fonts: Path | None = None,
+    setup_font_file: str = "Inter-ExtraBold.ttf",
+    impact_font_file: str = "GreatVibes-Regular.ttf",
+    setup_font_size: int = 156,
+    impact_font_size: int = 360,
     alignment: list[dict] | None = None,
 ) -> list[tuple[float, str]]:
     fps = 30
@@ -72,6 +76,10 @@ def render_motion_picture(
                     local_frame=local,
                     scene_frames=max(end_frame - start_frame, 1),
                     font_root=font_root,
+                    setup_font_file=setup_font_file,
+                    impact_font_file=impact_font_file,
+                    setup_font_size=setup_font_size,
+                    impact_font_size=impact_font_size,
                     beat_index=index,
                 )
                 if local == 0:
@@ -130,6 +138,10 @@ def _draw_frame(
     local_frame: int,
     scene_frames: int,
     font_root: Path,
+    setup_font_file: str,
+    impact_font_file: str,
+    setup_font_size: int,
+    impact_font_size: int,
     beat_index: int,
 ) -> tuple[Image.Image, list[str]]:
     layout = str(scene.get("layout") or "context_hero")
@@ -148,7 +160,7 @@ def _draw_frame(
     elif layout == "grid":
         _draw_grid(image, hero, local_frame)
     elif layout == "counter":
-        _draw_counter(image, scene, palette, local_frame, scene_frames, font_root)
+        _draw_counter(image, scene, palette, local_frame, scene_frames, font_root, setup_font_file)
     elif layout == "exploded":
         _draw_exploded(image, scene, palette, local_frame)
         events.append("thud")
@@ -169,7 +181,17 @@ def _draw_frame(
         _paste_hero(image, _scaled(hero, 0.86), str(scene.get("motion") or "pop"), local_frame, rest_y=1040)
         if str(scene.get("motion") or "pop") in {"drop", "rise", "slide"} and local_frame == 4:
             events.append("thud")
-    _draw_type(image, scene, palette, font_root, layout)
+    _draw_type(
+        image,
+        scene,
+        palette,
+        font_root,
+        layout,
+        setup_font_file,
+        impact_font_file,
+        setup_font_size,
+        impact_font_size,
+    )
     return image, events
 
 
@@ -266,12 +288,13 @@ def _draw_counter(
     local_frame: int,
     scene_frames: int,
     font_root: Path,
+    setup_font_file: str,
 ) -> None:
     target = int(scene.get("counter_value") or 108)
     progress = min(1.0, local_frame / max(scene_frames * 0.7, 1))
     value = int(target * progress)
     draw = ImageDraw.Draw(image)
-    font = _font(font_root / "Inter-ExtraBold.ttf", 280)
+    font = _font(font_root / setup_font_file, 280)
     fill = palette.white if scene.get("background") != "white" else palette.black
     draw.text((image.width // 2, 1280), str(value), font=font, fill=fill, anchor="mm")
 
@@ -306,6 +329,10 @@ def _draw_type(
     palette: PaletteLock,
     font_root: Path,
     layout: str,
+    setup_font_file: str,
+    impact_font_file: str,
+    setup_font_size: int,
+    impact_font_size: int,
 ) -> None:
     words = str(scene.get("text") or "").split()
     if not words:
@@ -317,12 +344,12 @@ def _draw_type(
     draw = ImageDraw.Draw(image)
     setup_words = [word for word in words if word.strip(".").lower() != impact]
     max_width = image.width - 160
-    lines = _fit_lines(setup_words, font_root / "Inter-ExtraBold.ttf", 156, max_width)
+    lines = _fit_lines(setup_words, font_root / setup_font_file, setup_font_size, max_width)
     y = 430 if layout == "text_card" else SAFE_TOP + 78
     for line, font in lines:
         draw.text((image.width // 2, y), line, font=font, fill=setup_fill, anchor="mm")
         y += 142
-    impact_font = _fit_font(font_root / "GreatVibes-Regular.ttf", impact, 360, max_width)
+    impact_font = _fit_font(font_root / impact_font_file, impact, impact_font_size, max_width)
     impact_y = y + 36
     if layout not in {"text_card", "counter", "grid"}:
         impact_y = min(impact_y + 24, 980)
