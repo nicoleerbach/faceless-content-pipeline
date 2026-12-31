@@ -93,8 +93,8 @@ class PlatformScript:
                     raise InvariantViolation("Reference story beats left the source order")
                 previous = beat.reference_order
                 words = beat.text.split()
-                if not 3 <= len(words) <= 14:
-                    raise InvariantViolation(f"Reference line must be 3-14 words: {beat.text}")
+                if not 3 <= len(words) <= 18:
+                    raise InvariantViolation(f"Reference line must be 3-18 words: {beat.text}")
             return
         if self.script_mode == "cinematic_made":
             roles = [beat.role for beat in self.beats]
