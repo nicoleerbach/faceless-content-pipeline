@@ -1,0 +1,45 @@
+# Pre-publish and post-publish evaluation rubrics.
+# Channel or style overrides replace only the keys they set.
+
+schema_version: "1.0"
+
+defaults:
+  technical:
+    lufs_target: -14.0
+    lufs_tolerance: 8.0
+    max_peak_db: 1.0
+    max_silence_sec: 5.0
+    length_slack_sec: 1.0
+  captions:
+    min_font_size: 48
+    safe_top_px: 180
+    safe_bottom_px: 200
+    max_sync_drift_sec: 1.0
+  pacing:
+    min_cuts: 0
+    require_layout_variety: false
+    require_palette_lock: false
+  script:
+    hook_within_sec: 2.0
+    require_reference_order: true
+  judge:
+    min_score: 0.55
+  retry:
+    enabled: true
+    max_retries: 1
+
+channels:
+  forged_story:
+    judge:
+      min_score: 0.55
+
+styles:
+  forged_story:
+    pacing:
+      min_cuts: 6
+      require_layout_variety: true
+      require_palette_lock: true
+    captions:
+      min_font_size: 64
+      safe_top_px: 180
+      safe_bottom_px: 420
