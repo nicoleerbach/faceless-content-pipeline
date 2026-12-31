@@ -72,8 +72,9 @@ class DiscoverTopics:
             forbidden_topics=niche.forbidden_topics,
             platforms=platforms,
         )
-        ranked = self._drop_repeated_topics(ranked)
-        ranked = self._prefer_topic(ranked, preferred_topic or niche.queued_topic)
+        preferred = preferred_topic or niche.queued_topic
+        ranked = self._drop_repeated_topics(ranked, keep_topic=preferred)
+        ranked = self._prefer_topic(ranked, preferred)
         brief = self.ranking.assemble(
             run_id=run_id,
             niche_id=niche_id,
@@ -86,12 +87,20 @@ class DiscoverTopics:
         self.store.save(brief, destination)
         return brief
 
-    def _drop_repeated_topics(self, ranked: list[RankedTopic]) -> list[RankedTopic]:
+    def _drop_repeated_topics(self, ranked: list[RankedTopic], keep_topic: str = "") -> list[RankedTopic]:
         if self.archive is None or self.similarity is None:
             return ranked
         past = self.archive.past_topics()
         kept: list[RankedTopic] = []
+        needle = keep_topic.strip().lower()
         for topic in ranked:
+            candidate = topic.candidate
+            if needle and (
+                needle in {candidate.topic_id.value, candidate.reference_id, candidate.title.lower()}
+                or needle in candidate.title.lower()
+            ):
+                kept.append(topic)
+                continue
             result = self.novelty.evaluate(
                 text=topic.candidate.title,
                 past_texts=past,
