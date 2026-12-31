@@ -37,8 +37,36 @@ class RecordRun:
             publish_urls=publish_urls,
             reused_clips=len(handoff.assets.reused_clip_ids) if handoff.assets else 0,
             generated_clips=len(handoff.assets.generated_clip_ids) if handoff.assets else 0,
+            script_text=_script_text(handoff),
+            sources=_sources(handoff),
+            gate_results=_gates(handoff),
         )
         destination.parent.mkdir(parents=True, exist_ok=True)
         destination.write_text(json.dumps(entry.__dict__, indent=2) + "\n", encoding="utf-8")
         self.ledger.append(entry)
         return entry
+
+
+def _script_text(handoff: HandoffDocument) -> str:
+    if not handoff.script:
+        return ""
+    path = Path(next(iter(handoff.script.scripts.values())))
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return " ".join(beat.get("text", "") for beat in payload.get("beats") or [])
+
+
+def _sources(handoff: HandoffDocument) -> list[dict]:
+    if not handoff.research:
+        return []
+    brief = json.loads(Path(handoff.research.brief_path).read_text(encoding="utf-8"))
+    for topic in brief.get("topics") or []:
+        if topic.get("topic_id") == brief.get("selected_topic_id"):
+            return list(topic.get("sources") or [])
+    return []
+
+
+def _gates(handoff: HandoffDocument) -> list[dict]:
+    if not handoff.quality:
+        return []
+    payload = json.loads(Path(handoff.quality.report_path).read_text(encoding="utf-8"))
+    return list(payload.get("results") or [])

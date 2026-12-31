@@ -40,6 +40,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Require live providers. Fails if required secrets are missing.",
     )
+    parser.add_argument(
+        "--review-mode",
+        action="store_true",
+        help="Hold finished videos for approval instead of posting. Off by default.",
+    )
     parser.add_argument("--root", default=".", help="Repository root")
     return parser
 
@@ -68,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
         target_length_sec=args.target_length,
         resume_run_id=args.resume,
         force=args.force,
+        review_mode=True if args.review_mode else None,
     )
     for document in documents:
         video = None

@@ -21,7 +21,10 @@ class DryRunPublisher:
             remote_id=f"dry-{plan.video_path.stem}",
             url=None,
             dry_run=True,
-            detail=f"Skipped upload of {plan.video_path.name} titled '{plan.title}'.",
+            detail=(
+                f"Skipped upload of {plan.video_path.name} titled '{plan.title}'. "
+                f"containsSyntheticMedia={plan.contains_synthetic_media}."
+            ),
         )
 
 
@@ -42,6 +45,7 @@ class YoutubePublisher:
             "status": {
                 "privacyStatus": plan.privacy,
                 "selfDeclaredMadeForKids": plan.made_for_kids,
+                "containsSyntheticMedia": plan.contains_synthetic_media,
             },
         }
         init = httpx.post(

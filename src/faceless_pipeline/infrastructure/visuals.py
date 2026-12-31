@@ -133,6 +133,72 @@ class PixabayVisualProvider:
         )
 
 
+class DiagramVisualProvider:
+    """Labeled diagram cards for explainer niches."""
+
+    name = "diagram"
+
+    def acquire(self, need: VisualNeed, destination_dir: Path, frame: FrameSize) -> BrollClip | None:
+        from PIL import Image, ImageDraw, ImageFont
+
+        destination_dir.mkdir(parents=True, exist_ok=True)
+        digest = hashlib.sha1(f"{need.query}|{need.overlay_text}".encode()).hexdigest()[:10]
+        image_path = destination_dir / f"diagram_{digest}.png"
+        video_path = destination_dir / f"diagram_{digest}.mp4"
+        image = Image.new("RGB", (frame.width, frame.height), "#0E1A24")
+        draw = ImageDraw.Draw(image)
+        try:
+            title_font = ImageFont.truetype(
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", 54
+            )
+            body_font = ImageFont.truetype(
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", 36
+            )
+        except OSError:
+            title_font = ImageFont.load_default()
+            body_font = title_font
+        draw.rounded_rectangle((80, 420, frame.width - 80, 980), radius=36, outline="#7FDBDA", width=6)
+        draw.ellipse((frame.width // 2 - 90, 520, frame.width // 2 + 90, 700), outline="#F4C95D", width=8)
+        draw.line((frame.width // 2, 700, frame.width // 2, 860), fill="#F4C95D", width=8)
+        label = need.overlay_text or need.query
+        draw.text((120, 460), need.query[:40], fill="#7FDBDA", font=title_font)
+        wrapped = _wrap_label(label, width=36)
+        draw.multiline_text((120, 860), wrapped, fill="#FFFFFF", font=body_font, spacing=8)
+        image.save(image_path)
+        seconds = max(need.duration.seconds, 2.0)
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",
+                "-loop",
+                "1",
+                "-i",
+                str(image_path),
+                "-t",
+                f"{seconds:.3f}",
+                "-vf",
+                f"scale={frame.width}:{frame.height},fps=30",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                str(video_path),
+            ],
+            check=True,
+            capture_output=True,
+        )
+        return BrollClip(
+            clip_id=f"diagram-{digest}",
+            path=video_path,
+            tags=tuple(need.query.lower().split()),
+            duration=Duration(seconds),
+            frame=frame,
+            source="diagram",
+            realistic_ai=False,
+            line_match_score=1.0,
+        )
+
+
 class HiggsfieldVisualProvider:
     """Optional AI generator. Live calls stay behind this port."""
 
@@ -146,6 +212,22 @@ class HiggsfieldVisualProvider:
         # The public Higgsfield HTTP contract is not pinned here. Returning None
         # keeps the fallback chain moving until a verified adapter is filled in.
         return None
+
+
+def _wrap_label(text: str, width: int) -> str:
+    words = text.split()
+    lines: list[str] = []
+    current = ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if len(candidate) > width and current:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    return "\n".join(lines[:3])
 
 
 def _color_for(query: str) -> str:

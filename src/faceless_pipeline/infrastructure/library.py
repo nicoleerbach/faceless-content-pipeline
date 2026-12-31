@@ -35,6 +35,7 @@ class FilesystemBrollLibrary:
                     frame=FrameSize(int(item.get("width", 1080)), int(item.get("height", 1920))),
                     source=item.get("source", "library"),
                     niche=item.get("niche"),
+                    realistic_ai=bool(item.get("realistic_ai", False)),
                 )
             )
         return BrollLibrary(clips=clips)
@@ -52,6 +53,7 @@ class FilesystemBrollLibrary:
                     "height": clip.frame.height,
                     "source": clip.source,
                     "niche": clip.niche,
+                    "realistic_ai": clip.realistic_ai,
                 }
                 for clip in library.clips
             ],
@@ -71,6 +73,8 @@ class FilesystemBrollLibrary:
             frame=clip.frame,
             source=clip.source,
             niche=clip.niche,
+            realistic_ai=clip.realistic_ai,
+            line_match_score=clip.line_match_score,
         )
 
 

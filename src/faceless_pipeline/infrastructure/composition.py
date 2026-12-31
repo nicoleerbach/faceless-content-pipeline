@@ -9,6 +9,11 @@ from dotenv import load_dotenv
 from faceless_pipeline.analytics.application.record_run import RecordRun
 from faceless_pipeline.assets.application.source_assets import SourceAssets
 from faceless_pipeline.config.loader import ConfigCatalog, load_catalog
+from faceless_pipeline.infrastructure.archive import (
+    JsonCadenceLedger,
+    JsonClipUsageLedger,
+    JsonlScriptArchive,
+)
 from faceless_pipeline.infrastructure.ffmpeg_assembler import FfmpegVideoAssembler
 from faceless_pipeline.infrastructure.json_stores import (
     JsonlRunLedger,
@@ -28,8 +33,10 @@ from faceless_pipeline.infrastructure.research_sources import (
     RedditHarvester,
     YoutubeSearchHarvester,
 )
+from faceless_pipeline.infrastructure.similarity import TokenCosineSimilarity
 from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
 from faceless_pipeline.infrastructure.visuals import (
+    DiagramVisualProvider,
     HiggsfieldVisualProvider,
     PexelsVisualProvider,
     PixabayVisualProvider,
@@ -56,6 +63,10 @@ class PipelineServices:
     distribute: DistributeCuts
     record_run: RecordRun
     dry_run: bool
+    archive: JsonlScriptArchive
+    clip_usage: JsonClipUsageLedger
+    cadence: JsonCadenceLedger
+    similarity: TokenCosineSimilarity
 
 
 def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServices:
@@ -91,6 +102,11 @@ def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServi
 
     voice = catalog.voice(niche.default_voice)
     library = FilesystemBrollLibrary(root / catalog.pipeline.paths.library)
+    archive = JsonlScriptArchive(root / catalog.pipeline.paths.runs / "script_archive.jsonl")
+    clip_usage = JsonClipUsageLedger(root / catalog.pipeline.paths.runs / "clip_usage.jsonl")
+    cadence = JsonCadenceLedger(root / catalog.pipeline.paths.runs / "cadence.jsonl")
+    similarity = TokenCosineSimilarity()
+    quality = catalog.pipeline.quality
     publishers = {
         "youtube_shorts": (
             YoutubePublisher()
@@ -101,8 +117,23 @@ def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServi
     }
     return PipelineServices(
         catalog=catalog,
-        discover=DiscoverTopics(harvesters, evaluator, JsonResearchBriefStore()),
-        write_scripts=WritePlatformScripts(composer, JsonPlatformScriptStore()),
+        discover=DiscoverTopics(
+            harvesters,
+            evaluator,
+            JsonResearchBriefStore(),
+            archive=archive,
+            similarity=similarity,
+            topic_novelty_threshold=quality.topic_novelty_threshold,
+        ),
+        write_scripts=WritePlatformScripts(
+            composer,
+            JsonPlatformScriptStore(),
+            archive=archive,
+            similarity=similarity,
+            fact_overlap_threshold=quality.fact_overlap_threshold,
+            novelty_threshold=quality.novelty_threshold,
+            regenerate_attempts=quality.regenerate_attempts,
+        ),
         source_assets=SourceAssets(
             library_repo=library,
             synthesizer=synthesizer_for_voice(voice, allow_mock_fallback=True),
@@ -111,6 +142,7 @@ def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServi
                 "pixabay": PixabayVisualProvider(),
                 "higgsfield": HiggsfieldVisualProvider(),
                 "procedural": ProceduralVisualProvider(),
+                "diagram": DiagramVisualProvider(),
             },
             music=ProceduralMusicCatalog(),
         ),
@@ -118,6 +150,10 @@ def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServi
         distribute=DistributeCuts(publishers),
         record_run=RecordRun(JsonlRunLedger(root / catalog.pipeline.paths.runs / "history.jsonl")),
         dry_run=dry_run,
+        archive=archive,
+        clip_usage=clip_usage,
+        cadence=cadence,
+        similarity=similarity,
     )
 
 

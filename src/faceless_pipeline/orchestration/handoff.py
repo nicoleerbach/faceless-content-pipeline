@@ -20,6 +20,7 @@ StageName = Literal[
     "production_complete",
     "publish_complete",
     "logged",
+    "held_for_review",
     "failed",
 ]
 
@@ -64,6 +65,12 @@ class AnalyticsHandoff(BaseModel):
     ledger_path: str
 
 
+class QualityHandoff(BaseModel):
+    report_path: str
+    passed: bool
+    contains_synthetic_media: bool = False
+
+
 class HandoffDocument(BaseModel):
     schema_version: str = "1.0"
     run_id: str
@@ -82,6 +89,8 @@ class HandoffDocument(BaseModel):
     production: ProductionHandoff | None = None
     publish: PublishHandoff | None = None
     analytics: AnalyticsHandoff | None = None
+    quality: QualityHandoff | None = None
+    review_mode: bool = False
     errors: list[str] = Field(default_factory=list)
 
     def to_json(self) -> dict[str, Any]:

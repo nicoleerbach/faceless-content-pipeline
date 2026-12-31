@@ -19,3 +19,6 @@ class RunLedgerEntry:
     reused_clips: int = 0
     generated_clips: int = 0
     recorded_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
+    script_text: str = ""
+    sources: list[dict] = field(default_factory=list)
+    gate_results: list[dict] = field(default_factory=list)

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from faceless_pipeline.analytics.domain.model import RunLedgerEntry
+from faceless_pipeline.quality.domain.model import SourceCitation
 from faceless_pipeline.research.domain.model import (
     RankedTopic,
     ResearchBrief,
@@ -32,6 +33,16 @@ class JsonResearchBriefStore:
                     "score": topic.overall,
                     "rationale": topic.rationale,
                     "safety_ok": topic.safety_ok,
+                    "sources": [
+                        {
+                            "source_id": source.source_id,
+                            "title": source.title,
+                            "url": source.url,
+                            "publisher": source.publisher,
+                            "snippet": source.snippet,
+                        }
+                        for source in topic.candidate.sources
+                    ],
                 }
                 for topic in brief.topics
             ],
@@ -53,6 +64,16 @@ class JsonResearchBriefStore:
                 hook=item["hook"],
                 keywords=tuple(item.get("keywords") or []),
                 source=item.get("source", "unknown"),
+                sources=tuple(
+                    SourceCitation(
+                        source_id=source["source_id"],
+                        title=source["title"],
+                        url=source["url"],
+                        publisher=source.get("publisher", ""),
+                        snippet=source["snippet"],
+                    )
+                    for source in item.get("sources") or []
+                ),
             )
             score = TopicScore(novelty=0.5, niche_fit=0.5, hook_strength=0.5, safety=1.0)
             ranked.append(
@@ -83,8 +104,15 @@ class JsonPlatformScriptStore:
             "hashtags": script.hashtags,
             "target_duration_sec": script.target_duration.seconds if script.target_duration else None,
             "word_count": script.word_count(),
+            "sources": script.sources,
             "beats": [
-                {"role": beat.role, "text": beat.text, "visual_query": beat.visual_query}
+                {
+                    "role": beat.role,
+                    "text": beat.text,
+                    "visual_query": beat.visual_query,
+                    "source_ids": list(beat.source_ids),
+                    "claim": beat.claim or beat.text,
+                }
                 for beat in script.beats
             ],
         }
@@ -100,9 +128,16 @@ class JsonPlatformScriptStore:
             title=payload["title"],
             hook=payload["hook"],
             beats=[
-                ScriptBeat(role=beat["role"], text=beat["text"], visual_query=beat["visual_query"])
+                ScriptBeat(
+                    role=beat["role"],
+                    text=beat["text"],
+                    visual_query=beat["visual_query"],
+                    source_ids=tuple(beat.get("source_ids") or []),
+                    claim=beat.get("claim") or beat["text"],
+                )
                 for beat in payload["beats"]
             ],
+            sources=list(payload.get("sources") or []),
             cta=payload.get("cta", ""),
             description=payload.get("description", ""),
             hashtags=list(payload.get("hashtags") or []),
@@ -123,5 +158,27 @@ class JsonlRunLedger:
         if not self.path.exists():
             return []
         lines = self.path.read_text(encoding="utf-8").splitlines()
-        entries = [RunLedgerEntry(**json.loads(line)) for line in lines if line.strip()]
+        entries = []
+        for line in lines:
+            if not line.strip():
+                continue
+            payload = json.loads(line)
+            entries.append(
+                RunLedgerEntry(
+                    run_id=payload["run_id"],
+                    niche=payload["niche"],
+                    platforms=payload["platforms"],
+                    topic_title=payload.get("topic_title", ""),
+                    status=payload.get("status", ""),
+                    dry_run=bool(payload.get("dry_run", True)),
+                    video_paths=payload.get("video_paths") or {},
+                    publish_urls=payload.get("publish_urls") or {},
+                    reused_clips=int(payload.get("reused_clips") or 0),
+                    generated_clips=int(payload.get("generated_clips") or 0),
+                    recorded_at=payload.get("recorded_at") or "",
+                    script_text=payload.get("script_text", ""),
+                    sources=payload.get("sources") or [],
+                    gate_results=payload.get("gate_results") or [],
+                )
+            )
         return entries[-limit:]

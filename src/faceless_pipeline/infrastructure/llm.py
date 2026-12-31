@@ -6,6 +6,7 @@ from typing import Any
 
 import httpx
 
+from faceless_pipeline.quality.domain.model import SourceCitation
 from faceless_pipeline.research.application.acl import slugify
 from faceless_pipeline.research.domain.model import RankedTopic, TopicCandidate, TopicScore
 from faceless_pipeline.scripting.domain.model import PlatformScript, ScriptBeat, WordBudget
@@ -60,16 +61,29 @@ class MockScriptComposer:
         content_notes: str,
         word_budget: WordBudget,
         prompt_template: str,
+        sources: list[dict],
+        unsupported_claims: list[str] | None = None,
     ) -> PlatformScript:
         query = keywords[0] if keywords else topic_title
+        source_ids = tuple(source["source_id"] for source in sources[:1])
+        raw_snippet = sources[0]["snippet"] if sources else topic_hook
+        snippet = " ".join(raw_snippet.split()[:18])
         beats = [
-            ScriptBeat(role="hook", text=topic_hook, visual_query=query),
+            ScriptBeat(
+                role="hook",
+                text=topic_hook,
+                visual_query=query,
+                source_ids=source_ids,
+                claim=snippet,
+            ),
             ScriptBeat(
                 role="body",
-                text=f"{topic_title}. Here is the short version, told in plain language.",
+                text=snippet,
                 visual_query=f"{query} close-up",
+                source_ids=source_ids,
+                claim=snippet,
             ),
-            ScriptBeat(role="cta", text=cta, visual_query="person thinking"),
+            ScriptBeat(role="cta", text=cta, visual_query=f"{query} closing shot"),
         ]
         return PlatformScript(
             platform_id=PlatformId(platform_id),
@@ -81,6 +95,7 @@ class MockScriptComposer:
             description=f"{topic_hook} {cta}",
             hashtags=["facts", "shorts"],
             target_duration=Duration(target_length_sec),
+            sources=sources,
         )
 
 
@@ -147,13 +162,37 @@ class LlmTopicEvaluator:
         ranked: list[RankedTopic] = []
         for item in data.get("topics", []):
             topic_id = str(item.get("id") or slugify(item.get("title", "topic")))
-            candidate = by_id.get(topic_id) or TopicCandidate(
-                topic_id=TopicId(topic_id),
-                title=item["title"],
-                hook=item["hook"],
-                keywords=tuple(item.get("keywords") or []),
-                source="llm",
+            llm_sources = tuple(
+                SourceCitation(
+                    source_id=str(source.get("source_id") or "llm-source"),
+                    title=str(source.get("title") or item["title"]),
+                    url=str(source.get("url") or ""),
+                    publisher=str(source.get("publisher") or "llm"),
+                    snippet=str(source.get("snippet") or item.get("hook") or ""),
+                )
+                for source in item.get("sources") or []
+                if source.get("url") and source.get("snippet")
             )
+            existing = by_id.get(topic_id)
+            if existing is None:
+                candidate = TopicCandidate(
+                    topic_id=TopicId(topic_id),
+                    title=item["title"],
+                    hook=item["hook"],
+                    keywords=tuple(item.get("keywords") or []),
+                    source="llm",
+                    sources=llm_sources,
+                )
+            else:
+                candidate = TopicCandidate(
+                    topic_id=existing.topic_id,
+                    title=existing.title,
+                    hook=existing.hook,
+                    keywords=existing.keywords,
+                    source=existing.source,
+                    notes=existing.notes,
+                    sources=llm_sources or existing.sources,
+                )
             overall = float(item.get("score", 0.5))
             score = TopicScore(novelty=overall, niche_fit=overall, hook_strength=overall, safety=1.0)
             ranked.append(
@@ -193,6 +232,8 @@ class LlmScriptComposer:
         content_notes: str,
         word_budget: WordBudget,
         prompt_template: str,
+        sources: list[dict],
+        unsupported_claims: list[str] | None = None,
     ) -> PlatformScript:
         prompt = (
             prompt_template.replace("{{niche_name}}", niche_id)
@@ -206,6 +247,8 @@ class LlmScriptComposer:
             .replace("{{cta}}", cta)
             .replace("{{monetization_notes}}", monetization_notes)
             .replace("{{content_notes}}", content_notes)
+            .replace("{{sources_json}}", json.dumps(sources))
+            .replace("{{unsupported_claims}}", json.dumps(unsupported_claims or []))
         )
         data = self.client.complete_json(prompt)
         beats = [
@@ -213,6 +256,8 @@ class LlmScriptComposer:
                 role=beat.get("role", "body"),
                 text=beat["text"],
                 visual_query=beat.get("visual_query") or topic_title,
+                source_ids=tuple(beat.get("source_ids") or []),
+                claim=str(beat.get("claim") or beat["text"]),
             )
             for beat in data.get("beats", [])
         ]
@@ -231,6 +276,8 @@ class LlmScriptComposer:
                 content_notes=content_notes,
                 word_budget=word_budget,
                 prompt_template=prompt_template,
+                sources=sources,
+                unsupported_claims=unsupported_claims,
             )
         return PlatformScript(
             platform_id=PlatformId(platform_id),
@@ -242,6 +289,7 @@ class LlmScriptComposer:
             description=str(data.get("description") or topic_hook),
             hashtags=list(data.get("hashtags") or []),
             target_duration=Duration(target_length_sec),
+            sources=sources,
         )
 
 

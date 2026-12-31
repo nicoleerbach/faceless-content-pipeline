@@ -4,6 +4,7 @@ import os
 
 import httpx
 
+from faceless_pipeline.quality.domain.model import SourceCitation
 from faceless_pipeline.research.application.acl import slugify
 from faceless_pipeline.research.domain.model import TopicCandidate
 from faceless_pipeline.shared_kernel.identity import TopicId
@@ -30,9 +31,12 @@ class RedditHarvester:
         children = response.json().get("data", {}).get("children", [])
         candidates: list[TopicCandidate] = []
         for child in children:
-            title = str(child.get("data", {}).get("title") or "").strip()
-            if not title:
+            data = child.get("data", {})
+            title = str(data.get("title") or "").strip()
+            permalink = str(data.get("permalink") or "")
+            if not title or not permalink:
                 continue
+            url = f"https://www.reddit.com{permalink}"
             candidates.append(
                 TopicCandidate(
                     topic_id=TopicId(slugify(title)[:48]),
@@ -40,6 +44,15 @@ class RedditHarvester:
                     hook=title[:120],
                     keywords=tuple(keywords[:3]),
                     source="reddit",
+                    sources=(
+                        SourceCitation(
+                            source_id=f"reddit-{slugify(title)[:32]}",
+                            title=title[:90],
+                            url=url,
+                            publisher="Reddit",
+                            snippet=title[:240],
+                        ),
+                    ),
                 )
             )
         return candidates
@@ -72,7 +85,9 @@ class YoutubeSearchHarvester:
         candidates: list[TopicCandidate] = []
         for item in response.json().get("items", []):
             title = str(item.get("snippet", {}).get("title") or "").strip()
-            if not title:
+            video_id = str(item.get("id", {}).get("videoId") or "")
+            description = str(item.get("snippet", {}).get("description") or title)
+            if not title or not video_id:
                 continue
             candidates.append(
                 TopicCandidate(
@@ -81,6 +96,15 @@ class YoutubeSearchHarvester:
                     hook=title[:120],
                     keywords=tuple(keywords[:3]),
                     source="youtube",
+                    sources=(
+                        SourceCitation(
+                            source_id=f"youtube-{video_id}",
+                            title=title[:90],
+                            url=f"https://www.youtube.com/watch?v={video_id}",
+                            publisher="YouTube",
+                            snippet=description[:280] or title,
+                        ),
+                    ),
                 )
             )
         return candidates
