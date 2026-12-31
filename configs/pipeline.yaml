@@ -1,0 +1,59 @@
+schema_version: "1.0"
+
+paths:
+  configs: configs
+  prompts: prompts
+  runs: runs
+  library: library/broll
+  docs: docs
+
+runtime:
+  default_count: 1
+  default_platforms:
+    - youtube_shorts
+  retries: 3
+  retry_backoff_sec: 1.5
+  dry_run_length_sec: 8
+  log_level: INFO
+
+providers:
+  llm:
+    adapter: openai_compatible
+    api_key_env: LLM_API_KEY
+    base_url_env: LLM_BASE_URL
+    model_env: LLM_MODEL
+    default_base_url: https://api.openai.com/v1
+    default_model: gpt-4o-mini
+  tts:
+    default_adapter: edge_tts
+    fallback_adapters:
+      - piper
+      - mock
+    elevenlabs_api_key_env: ELEVENLABS_API_KEY
+    piper_model_env: PIPER_MODEL
+  visuals:
+    pexels_api_key_env: PEXELS_API_KEY
+    pixabay_api_key_env: PIXABAY_API_KEY
+    higgsfield_api_key_env: HIGGSFIELD_API_KEY
+    higgsfield_base_url_env: HIGGSFIELD_BASE_URL
+  research:
+    youtube_api_key_env: YOUTUBE_API_KEY
+    reddit_user_agent: faceless-content-pipeline/0.1
+
+library:
+  reuse_threshold:
+    library_first: 0.34
+    balanced: 0.45
+    quality: 0.60
+  max_clip_reuse_per_run: 3
+
+cost_modes:
+  library_first:
+    allow_ai_generation: false
+    prefer_stock: true
+  balanced:
+    allow_ai_generation: true
+    prefer_stock: true
+  quality:
+    allow_ai_generation: true
+    prefer_stock: false

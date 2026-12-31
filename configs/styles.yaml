@@ -1,0 +1,77 @@
+schema_version: "1.0"
+
+styles:
+  clean_modern:
+    display_name: Clean Modern
+    background_color: "#101418"
+    accent_color: "#F4C95D"
+    caption:
+      font_name: Liberation Sans
+      font_size: 64
+      primary_color: "&H00FFFFFF"
+      outline_color: "&H00000000"
+      outline: 4
+      margin_v: 280
+      alignment: 2
+    pacing:
+      clip_min_sec: 2.0
+      clip_max_sec: 4.5
+      ken_burns: false
+    music:
+      enabled: true
+      volume: 0.12
+    visual_fallback_chain:
+      - library
+      - pexels
+      - pixabay
+      - procedural
+
+  dark_cinematic:
+    display_name: Dark Cinematic
+    background_color: "#07070A"
+    accent_color: "#C9A227"
+    caption:
+      font_name: Liberation Sans
+      font_size: 60
+      primary_color: "&H00F2F2F2"
+      outline_color: "&H00000000"
+      outline: 5
+      margin_v: 300
+      alignment: 2
+    pacing:
+      clip_min_sec: 2.5
+      clip_max_sec: 5.0
+      ken_burns: true
+    music:
+      enabled: true
+      volume: 0.10
+    visual_fallback_chain:
+      - library
+      - pexels
+      - higgsfield
+      - procedural
+
+  high_energy:
+    display_name: High Energy
+    background_color: "#12081A"
+    accent_color: "#FF4D6D"
+    caption:
+      font_name: Liberation Sans
+      font_size: 68
+      primary_color: "&H00FFFFFF"
+      outline_color: "&H00000000"
+      outline: 4
+      margin_v: 260
+      alignment: 2
+    pacing:
+      clip_min_sec: 1.4
+      clip_max_sec: 3.0
+      ken_burns: false
+    music:
+      enabled: true
+      volume: 0.16
+    visual_fallback_chain:
+      - library
+      - pixabay
+      - pexels
+      - procedural

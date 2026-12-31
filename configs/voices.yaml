@@ -1,0 +1,41 @@
+schema_version: "1.0"
+
+# Default voices use edge-tts: free neural speech, no paid account, works in
+# GitHub Actions. Switch `provider` to piper or elevenlabs per voice when you
+# want a local model or a paid voice. See docs/architecture.md for the tradeoff.
+
+voices:
+  narrator_calm:
+    display_name: Calm Narrator
+    provider: edge_tts
+    provider_voice_id: en-US-JennyNeural
+    language: en
+    speaking_rate: 1.0
+    piper_model: models/piper/en_US-lessac-medium.onnx
+    mock:
+      words_per_minute: 145
+      tone_hz: 196
+
+  narrator_energetic:
+    display_name: Energetic Narrator
+    provider: edge_tts
+    provider_voice_id: en-US-GuyNeural
+    language: en
+    speaking_rate: 1.08
+    piper_model: models/piper/en_US-ryan-medium.onnx
+    mock:
+      words_per_minute: 165
+      tone_hz: 220
+
+  narrator_premium:
+    display_name: Premium Narrator (ElevenLabs)
+    provider: elevenlabs
+    # Replace with a real ElevenLabs voice ID before selecting this voice.
+    provider_voice_id: "21m00Tcm4TlvDq8ikWAM"
+    language: en
+    speaking_rate: 1.0
+    stability: 0.45
+    similarity_boost: 0.75
+    mock:
+      words_per_minute: 145
+      tone_hz: 196

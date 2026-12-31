@@ -1,0 +1,84 @@
+# Living document of per-platform rules. Stages that need length, aspect,
+# caption limits, monetization notes, or posting windows load this file.
+# After editing, regenerate the human-readable copy:
+#   python -m faceless_pipeline.tools.render_platform_docs
+
+schema_version: "1.0"
+updated: "2026-12-31"
+
+platforms:
+  youtube_shorts:
+    display_name: YouTube Shorts
+    status: active
+    aspect: "9:16"
+    width: 1080
+    height: 1920
+    max_length_sec: 60
+    min_length_sec: 15
+    preferred_length_sec: 45
+    fps: 30
+    video_codec: h264
+    audio_codec: aac
+    container: mp4
+    max_file_size_mb: 256
+    title_max_chars: 100
+    description_max_chars: 5000
+    caption_max_chars: 100
+    hashtag_limit: 15
+    burned_captions: true
+    monetization_notes: >
+      Shorts can earn through the YouTube Partner Program Shorts revenue share
+      once eligibility is met. Retention and a strong first three seconds matter
+      more than raw length. Avoid reused or unoriginal footage that fails
+      YouTube's originality checks. Disclose synthetic or altered content when
+      required by YouTube policy.
+    content_notes: >
+      Hook in the first 1-3 seconds. Spoken language, short sentences, one idea.
+      End with a clear CTA (follow, comment, or watch next). Keep on-screen text
+      inside safe margins so UI chrome does not cover captions.
+    optimal_posting_windows:
+      - "11:00"
+      - "15:00"
+      - "19:00"
+    timezone_hint: America/New_York
+    api:
+      publisher: youtube_data_api
+      privacy_default: public
+      category_id: "22"
+      made_for_kids: false
+
+  tiktok:
+    display_name: TikTok
+    status: planned
+    aspect: "9:16"
+    width: 1080
+    height: 1920
+    max_length_sec: 60
+    min_length_sec: 10
+    preferred_length_sec: 34
+    fps: 30
+    video_codec: h264
+    audio_codec: aac
+    container: mp4
+    max_file_size_mb: 287
+    title_max_chars: 150
+    description_max_chars: 2200
+    caption_max_chars: 150
+    hashtag_limit: 8
+    burned_captions: true
+    monetization_notes: >
+      Creativity Program eligibility depends on region, follower count, and
+      video length. Prefer original audio and visuals. Trend-aware pacing and a
+      hook in the first 1-2 seconds typically outperform slower openings.
+    content_notes: >
+      High energy, native vertical framing, on-screen text that reads without
+      sound. Keep captions short. TikTok publishing is not wired yet; adding it
+      should require a publisher adapter plus this spec, not a pipeline rewrite.
+    optimal_posting_windows:
+      - "09:00"
+      - "12:00"
+      - "19:00"
+    timezone_hint: America/New_York
+    api:
+      publisher: tiktok_content_posting
+      privacy_default: public

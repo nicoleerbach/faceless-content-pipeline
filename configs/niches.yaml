@@ -1,0 +1,106 @@
+schema_version: "1.0"
+
+niches:
+  curious_facts:
+    display_name: Curious Facts
+    description: Short explainers about surprising, verifiable facts.
+    language: en
+    default_style: clean_modern
+    default_voice: narrator_calm
+    default_platforms:
+      - youtube_shorts
+    cost_mode: library_first
+    keywords:
+      - surprising science facts
+      - history facts
+      - space facts
+      - animal facts
+      - everyday science
+    seed_topics:
+      - title: Why cats always land on their feet
+        hook: Cats rotate mid-air using a trick your spine cannot copy.
+        keywords: [cats, physics, reflexes]
+      - title: Honey never spoils
+        hook: Archaeologists have eaten honey that is thousands of years old.
+        keywords: [honey, food science, archaeology]
+      - title: A day on Venus is longer than its year
+        hook: Venus spins so slowly that one sunrise-to-sunrise lasts longer than its orbit.
+        keywords: [venus, space, planets]
+      - title: Octopuses have three hearts
+        hook: Two hearts pump blood to the gills. The third serves the rest of the body.
+        keywords: [octopus, animals, biology]
+      - title: Bananas are berries, strawberries are not
+        hook: Botanists classify fruit by flower structure, not by the grocery aisle.
+        keywords: [botany, fruit, plants]
+    forbidden_topics:
+      - medical advice
+      - financial advice
+      - conspiracy
+    research:
+      sources:
+        - seed
+        - reddit
+        - youtube
+      recency_days: 14
+      ranking_weights:
+        novelty: 0.35
+        niche_fit: 0.35
+        hook_strength: 0.20
+        safety: 0.10
+    script:
+      prompt: prompts/script/v1.md
+      tone: curious, clear, spoken
+      cta: Follow for one surprising fact a day.
+    visual_queries:
+      - nature close-up
+      - science laboratory
+      - night sky
+      - wildlife
+      - city details
+
+  personal_finance:
+    display_name: Personal Finance
+    description: Plain-language money habits. No personalized advice.
+    language: en
+    default_style: clean_modern
+    default_voice: narrator_calm
+    default_platforms:
+      - youtube_shorts
+    cost_mode: library_first
+    keywords:
+      - budgeting tips
+      - emergency fund
+      - compound interest
+      - spending habits
+    seed_topics:
+      - title: Pay yourself first
+        hook: Move savings the day you get paid, before the rest of the month spends it.
+        keywords: [budget, savings, habits]
+      - title: An emergency fund is a shock absorber
+        hook: Three months of expenses turns a surprise bill into an inconvenience.
+        keywords: [emergency fund, cash, risk]
+      - title: Compound interest rewards time
+        hook: Small amounts left alone can outgrow larger amounts started later.
+        keywords: [compound interest, investing, time]
+    forbidden_topics:
+      - stock picks
+      - get rich quick
+      - guaranteed returns
+    research:
+      sources:
+        - seed
+      recency_days: 30
+      ranking_weights:
+        novelty: 0.25
+        niche_fit: 0.40
+        hook_strength: 0.20
+        safety: 0.15
+    script:
+      prompt: prompts/script/v1.md
+      tone: calm, practical, spoken
+      cta: Follow for simple money habits.
+    visual_queries:
+      - city commute
+      - notebook planning
+      - coffee shop work
+      - home desk
