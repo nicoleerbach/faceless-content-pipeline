@@ -21,6 +21,8 @@ class EvaluatePublished:
                 rows.append(
                     {
                         "run_id": item.get("run_id"),
+                        "platform": item.get("platform"),
+                        "channel_id": item.get("channel_id"),
                         "video_id": video_id,
                         "window": window,
                         "status": metrics.status,

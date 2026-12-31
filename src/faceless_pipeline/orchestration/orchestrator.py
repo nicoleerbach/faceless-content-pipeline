@@ -386,6 +386,7 @@ class PipelineOrchestrator:
             visual_mode=style.visual_mode,
             art_direction=style.art_direction,
             palette=handoff.palette,
+            cost_budget=self.services.cost_budget,
         )
         pack_path = run_dir / "assets" / "pack.json"
         handoff.assets = AssetHandoff(
@@ -422,9 +423,9 @@ class PipelineOrchestrator:
         store.write(handoff)
         return handoff
 
-    def _record_variant(self, handoff: HandoffDocument, run_dir: Path) -> None:
+    def _record_variant(self, handoff: HandoffDocument, run_dir: Path) -> dict | None:
         if not handoff.channel or not handoff.research or not handoff.script or not handoff.production:
-            return
+            return None
         from faceless_pipeline.improvement.application.record_variant import RecordVariant, build_variant
 
         script_payload = json.loads(
@@ -462,11 +463,78 @@ class PipelineOrchestrator:
             **(improvement.get("defaults") or {}),
             **((improvement.get("channels") or {}).get(handoff.channel) or {}),
         }
-        RecordVariant().execute(
+        payload = RecordVariant().execute(
             record=record,
             channel_dir=self.root / self.catalog.pipeline.paths.runs / "improvement" / handoff.channel,
             max_levers=int(channel_cfg.get("max_levers_per_experiment") or 2),
         )
+        return payload.get("experiment")
+
+    def _write_warehouse(self, handoff: HandoffDocument, experiment: dict | None) -> None:
+        if not handoff.channel or not handoff.research or not handoff.script or not handoff.production:
+            return
+        from faceless_pipeline.analytics.application.project_warehouse import ProjectWarehouse
+        from faceless_pipeline.improvement.application.record_variant import build_variant
+        from faceless_pipeline.infrastructure.warehouse_store import JsonWarehouseStore
+
+        receipts = []
+        if handoff.publish:
+            receipts = json.loads(Path(handoff.publish.receipts_path).read_text(encoding="utf-8"))
+        evaluation = None
+        if handoff.evaluation:
+            evaluation = json.loads(Path(handoff.evaluation.report_path).read_text(encoding="utf-8"))
+        pack = json.loads(Path(handoff.assets.pack_path).read_text(encoding="utf-8")) if handoff.assets else {}
+        cost = dict(pack.get("cost") or {})
+        if cost.get("spent_usd") is None:
+            cost["spent_usd"] = self.services.cost_budget.spent_usd
+        if cost.get("cap_usd") is None:
+            cost["cap_usd"] = self.services.cost_budget.cap_usd
+        if not cost.get("entries"):
+            cost["entries"] = list(self.services.cost_budget.entries)
+        style = self.catalog.style(handoff.style)
+        warehouse = ProjectWarehouse(
+            JsonWarehouseStore(self.root / self.catalog.pipeline.paths.runs / "warehouse")
+        )
+        for platform in handoff.platforms:
+            script_path = handoff.script.scripts.get(platform) or next(iter(handoff.script.scripts.values()))
+            script_payload = json.loads(Path(script_path).read_text(encoding="utf-8"))
+            beats = script_payload.get("beats") or []
+            receipt = next(
+                (item for item in receipts if item.get("platform") == platform),
+                receipts[0] if receipts else {},
+            )
+            video_id = str((receipt or {}).get("remote_id") or handoff.run_id)
+            score = None
+            if evaluation:
+                checks = evaluation.get("checks") or []
+                if checks:
+                    score = sum(float(item.get("score") or 0.0) for item in checks) / len(checks)
+            variant = build_variant(
+                run_id=handoff.run_id,
+                channel=handoff.channel,
+                video_id=video_id,
+                topic=handoff.research.selected_title,
+                hook_line=str((beats[0] or {}).get("text") or "") if beats else "",
+                length_sec=float(handoff.production.cuts[platform].duration_sec),
+                style_id=handoff.style,
+                cut_pace_sec=float(style.pacing.clip_min_sec),
+                type_size=int(style.type.setup_size),
+                palette=str(handoff.palette.get("accent") or ""),
+                voice=handoff.voice,
+                music=str(style.music.library_track or ""),
+                title=str(script_payload.get("title") or ""),
+                eval_score=score,
+            )
+            warehouse.record_run(
+                platform=platform,
+                channel_id=handoff.channel,
+                video_id=video_id,
+                run_id=handoff.run_id,
+                variant=variant.as_dict(),
+                evaluation=evaluation,
+                cost=cost,
+                experiment=experiment,
+            )
 
     def _art_direction(self, style_id: str) -> str:
         style = self.catalog.style(style_id)
@@ -756,7 +824,8 @@ class PipelineOrchestrator:
         ledger_path = run_dir / "analytics" / "run.json"
         self.services.record_run.execute(handoff, ledger_path)
         handoff.analytics = AnalyticsHandoff(ledger_path=str(ledger_path))
-        self._record_variant(handoff, run_dir)
+        experiment = self._record_variant(handoff, run_dir)
+        self._write_warehouse(handoff, experiment)
         if handoff.research and handoff.script:
             script_payload = json.loads(
                 Path(next(iter(handoff.script.scripts.values()))).read_text(encoding="utf-8")

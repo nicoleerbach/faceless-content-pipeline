@@ -78,6 +78,7 @@ class PipelineServices:
     clip_usage: JsonClipUsageLedger
     cadence: JsonCadenceLedger
     similarity: TokenCosineSimilarity
+    cost_budget: CostBudget
 
 
 def build_services(
@@ -208,6 +209,7 @@ def build_services(
         clip_usage=clip_usage,
         cadence=cadence,
         similarity=similarity,
+        cost_budget=budget,
     )
 
 

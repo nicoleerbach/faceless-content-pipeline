@@ -81,11 +81,12 @@ def main(argv: list[str] | None = None) -> int:
         from faceless_pipeline.infrastructure.youtube_analytics import YoutubeAnalyticsReader
 
         publications = _published_videos(root / catalog.pipeline.paths.runs)
-        EvaluatePublished(YoutubeAnalyticsReader()).execute(
+        rows = EvaluatePublished(YoutubeAnalyticsReader()).execute(
             publications=publications,
             destination=root / catalog.pipeline.paths.runs / "evaluation" / "post_publish.jsonl",
             feedback_path=root / catalog.pipeline.paths.runs / "evaluation" / "feedback.json",
         )
+        _write_snapshots(root, catalog, rows)
         print(f"evaluated {len(publications)} published videos")
         _review_channels(root, catalog)
         return 0
@@ -166,7 +167,10 @@ def _review_channels(root: Path, catalog) -> None:
             **(catalog.improvement.get("defaults") or {}),
             **((catalog.improvement.get("channels") or {}).get(channel.channel_id) or {}),
         }
-        ReviewChannel().execute(channel=channel.channel_id, channel_dir=channel_dir, metrics=metrics, config=config)
+        result = ReviewChannel().execute(
+            channel=channel.channel_id, channel_dir=channel_dir, metrics=metrics, config=config
+        )
+        _write_learnings(root, catalog, channel, channel_dir, result.get("learnings") or [])
 
 
 def _published_videos(runs_dir: Path) -> list[dict]:
@@ -185,7 +189,9 @@ def _published_videos(runs_dir: Path) -> list[dict]:
             checks = json.loads(report_path.read_text(encoding="utf-8")).get("checks") or []
             if checks:
                 score = sum(float(item.get("score") or 0.0) for item in checks) / len(checks)
-        script_path = receipts.parents[1] / "script" / "youtube_shorts.json"
+        script_dir = receipts.parents[1] / "script"
+        script_files = sorted(script_dir.glob("*.json")) if script_dir.exists() else []
+        script_path = script_files[0] if script_files else script_dir / "missing.json"
         hook = ""
         if script_path.exists():
             beats = json.loads(script_path.read_text(encoding="utf-8")).get("beats") or []
@@ -195,6 +201,8 @@ def _published_videos(runs_dir: Path) -> list[dict]:
                 publications.append(
                     {
                         "run_id": handoff.get("run_id"),
+                        "platform": item.get("platform"),
+                        "channel_id": handoff.get("channel"),
                         "video_id": item.get("remote_id"),
                         "topic_title": (handoff.get("research") or {}).get("selected_title"),
                         "hook": hook,
@@ -202,6 +210,50 @@ def _published_videos(runs_dir: Path) -> list[dict]:
                     }
                 )
     return publications
+
+
+def _write_snapshots(root: Path, catalog, rows: list[dict]) -> None:
+    from faceless_pipeline.analytics.application.project_warehouse import ProjectWarehouse
+    from faceless_pipeline.infrastructure.warehouse_store import JsonWarehouseStore
+
+    ProjectWarehouse(JsonWarehouseStore(root / catalog.pipeline.paths.runs / "warehouse")).record_snapshots(rows)
+
+
+def _write_learnings(root: Path, catalog, channel, channel_dir: Path, learnings: list[dict]) -> None:
+    import json
+
+    from faceless_pipeline.analytics.application.project_warehouse import ProjectWarehouse
+    from faceless_pipeline.infrastructure.warehouse_store import JsonWarehouseStore
+
+    experiments = []
+    experiments_path = channel_dir / "experiments.jsonl"
+    if experiments_path.exists():
+        experiments = [
+            json.loads(line) for line in experiments_path.read_text(encoding="utf-8").splitlines() if line.strip()
+        ]
+    variants = []
+    variants_path = channel_dir / "variants.jsonl"
+    if variants_path.exists():
+        variants = [json.loads(line) for line in variants_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    platform = channel.platforms[0] if channel.platforms else ""
+    rows = []
+    for learning, experiment in zip(learnings, experiments, strict=False):
+        run_id = str(experiment.get("run_id") or "")
+        variant = next((item for item in reversed(variants) if item.get("run_id") == run_id), {})
+        video_id = str(variant.get("video_id") or run_id)
+        if not video_id or not platform:
+            continue
+        rows.append(
+            {
+                **learning,
+                "platform": platform,
+                "channel_id": channel.channel_id,
+                "video_id": video_id,
+                "run_id": run_id,
+                "experiment_id": experiment.get("experiment_id"),
+            }
+        )
+    ProjectWarehouse(JsonWarehouseStore(root / catalog.pipeline.paths.runs / "warehouse")).record_learnings(rows)
 
 
 if __name__ == "__main__":

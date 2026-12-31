@@ -16,3 +16,5 @@ python pipeline.py --improvement-report
 ```
 
 The weekly report is `runs/improvement/<channel>/weekly.md`. It summarizes the performance trend, experiments, verdicts, and the next proposed experiment. Records stay per channel and do not store scripts, media, or tokens.
+
+Variant, experiment, and learning records are also copied into `runs/warehouse/`, keyed by platform, channel id, and video id. See [data-model.md](data-model.md).

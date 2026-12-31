@@ -88,7 +88,7 @@ src/faceless_pipeline/   DDD packages and adapters
 assets/fonts/            OFL Inter, Great Vibes, and Playfair Display
 library/broll/           reusable clips + index
 runs/                    per-run handoff and artifacts
-docs/                    architecture, style guide, platform specs, secrets
+docs/                    architecture, style guide, platform specs, secrets, data model
 pipeline.py              CLI entrypoint
 ```
 

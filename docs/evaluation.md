@@ -35,3 +35,5 @@ Results are appended to `runs/evaluation/post_publish.jsonl`. A short feedback s
 The scheduled workflow is `.github/workflows/post-publish-eval.yml`. The daily production workflow stays disabled until the first live baseball video is approved.
 
 After analytics, the improvement loop compares each video with the channel rolling baseline and writes `runs/improvement/<channel>/weekly.md`. See [improvement.md](improvement.md).
+
+Dashboard-ready copies of eval scores and analytics snapshots are appended to `runs/warehouse/`. The schema is in [data-model.md](data-model.md).
