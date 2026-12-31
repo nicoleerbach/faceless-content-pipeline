@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "tracks": [
+    {
+      "track_id": "cinematic_orchestral",
+      "path": null,
+      "license": "procedural-original",
+      "notes": "If path is null, the pipeline synthesizes an original strings-and-percussion bed. Drop a royalty-free WAV at library/music/tracks/cinematic_orchestral.wav to replace it."
+    }
+  ]
+}

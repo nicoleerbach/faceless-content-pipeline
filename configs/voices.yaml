@@ -27,6 +27,16 @@ voices:
       words_per_minute: 165
       tone_hz: 220
 
+  narrator_dramatic:
+    display_name: Dramatic Documentary
+    provider: xai_tts
+    provider_voice_id: rex
+    language: en
+    speaking_rate: 0.88
+    mock:
+      words_per_minute: 110
+      tone_hz: 110
+
   narrator_premium:
     display_name: Premium Narrator (ElevenLabs)
     provider: elevenlabs

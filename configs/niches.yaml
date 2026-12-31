@@ -213,12 +213,120 @@ niches:
         safety: 0.10
     script:
       prompt: prompts/script/v1.md
+      mode: explainer
       tone: clear, curious, spoken
       cta: Follow for why everyday things work that way.
     visual_queries:
       - labeled diagram
       - mechanical cutaway
       - everyday object close-up
+
+  object_made:
+    display_name: Object Made
+    description: Cinematic explainers of how everyday objects are manufactured, from raw materials to the finished thing in use.
+    language: en
+    default_style: cinematic_story
+    default_voice: narrator_dramatic
+    default_platforms:
+      - youtube_shorts
+    cost_mode: quality
+    keywords:
+      - baseball manufacturing
+      - pencil manufacturing
+      - guitar string
+      - soda can
+      - factory process
+    seed_topics:
+      - title: How a baseball is made
+        hook: A baseball starts as a tiny core and ends as a stitched sphere.
+        keywords: [baseball, manufacturing, yarn]
+        materials: [cork and rubber pill, wool and cotton yarn, cowhide]
+        process_steps:
+          - form the pill core
+          - wind yarn under tension
+          - cement and mold the cover
+          - hand-stitch the seams
+        sources:
+          - source_id: wiki-baseball-ball
+            title: Baseball (ball)
+            url: https://en.wikipedia.org/wiki/Baseball_(ball)
+            publisher: Wikipedia
+            snippet: A baseball has a rubber or cork core called the pill, wound with wool and cotton yarn, then covered with two cowhide pieces stitched together.
+          - source_id: loc-baseball
+            title: Everyday Mysteries - Baseball
+            url: https://www.loc.gov/everyday-mysteries/item/why-is-a-baseball-stitched/
+            publisher: Library of Congress
+            snippet: The raised stitches on a baseball affect grip and airflow, which is why the cover is sewn rather than glued shut.
+      - title: How a pencil is made
+        hook: Graphite and clay become the line inside a cedar slat.
+        keywords: [pencil, graphite, cedar]
+        materials: [graphite, clay, incense-cedar slats]
+        process_steps:
+          - mix graphite and clay
+          - extrude and kiln-fire the core
+          - groove cedar slats
+          - glue, shape, and paint the pencil
+        sources:
+          - source_id: wiki-pencil
+            title: Pencil
+            url: https://en.wikipedia.org/wiki/Pencil
+            publisher: Wikipedia
+            snippet: Pencil cores are made from graphite and clay, extruded and fired, then sandwiched between grooved wooden slats that are glued and shaped.
+      - title: How a guitar string is made
+        hook: A thin wire is wound until it can hold a note.
+        keywords: [guitar string, wire, winding]
+        materials: [steel core wire, wrap wire, plating metals]
+        process_steps:
+          - draw the core wire
+          - wind wrap wire around the core
+          - plate or coat the finished string
+        sources:
+          - source_id: daddario-strings
+            title: How guitar strings are made
+            url: https://www.daddario.com/blogs/education/the-string-chronicles
+            publisher: D'Addario
+            snippet: Wound guitar strings start with a steel core wire, then a wrap wire is wound around that core before the string is finished and packaged.
+      - title: How a soda can is made
+        hook: A flat aluminum disc becomes a can in a few hard presses.
+        keywords: [soda can, aluminum, manufacturing]
+        materials: [aluminum sheet, coating, lid stock]
+        process_steps:
+          - punch a shallow cup from sheet
+          - draw and iron the walls thin
+          - trim, wash, and coat the can
+          - neck, flange, and attach the lid after filling
+        sources:
+          - source_id: wiki-beverage-can
+            title: Beverage can
+            url: https://en.wikipedia.org/wiki/Beverage_can
+            publisher: Wikipedia
+            snippet: Aluminum beverage cans are made by drawing and ironing a cup from sheet metal, then coating, necking, and seaming a lid onto the filled can.
+          - source_id: cmi-cans
+            title: Can manufacturing
+            url: https://www.cancentral.com/can-stats/the-can-making-process
+            publisher: Can Manufacturers Institute
+            snippet: Can making starts with a coil of aluminum, punches cups, then draws and irons the walls before the cans are washed, coated, and necked.
+    forbidden_topics:
+      - trademarked show names
+      - unsafe factory instructions
+    research:
+      sources: [seed]
+      recency_days: 30
+      ranking_weights:
+        novelty: 0.30
+        niche_fit: 0.40
+        hook_strength: 0.20
+        safety: 0.10
+    script:
+      prompt: prompts/script/cinematic_made_v1.md
+      mode: cinematic_made
+      tone: dramatic documentary, short lines, deliberate pauses
+      cta: From raw material to the object in your hand.
+    visual_queries:
+      - factory macro
+      - slow motion manufacturing
+      - raw materials close-up
+      - finished object in use
 
   animal_behavior:
     display_name: Animal Behavior

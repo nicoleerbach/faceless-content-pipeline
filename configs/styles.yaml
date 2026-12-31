@@ -100,3 +100,40 @@ styles:
       - library
       - diagram
       - procedural
+
+  cinematic_story:
+    display_name: Cinematic Story
+    background_color: "#070709"
+    accent_color: "#C1121F"
+    visual_mode: cinematic
+    script_mode: cinematic_story
+    edit_template: cinematic
+    art_direction: >
+      Macro and slow-motion cinematic manufacturing shots, 9:16, dark factory
+      light, metal graphite and fiber textures, shallow depth of field,
+      no on-image text, one consistent art direction across every shot.
+    cost_cap_usd: 2.50
+    dry_run_length_sec: 24
+    caption:
+      font_name: Liberation Serif
+      font_size: 62
+      primary_color: "&H00FFFFFF"
+      outline_color: "&H00000000"
+      outline: 3
+      margin_v: 320
+      alignment: 2
+    pacing:
+      clip_min_sec: 1.5
+      clip_max_sec: 3.0
+      ken_burns: true
+    music:
+      enabled: true
+      volume: 0.22
+      ducking: true
+      library_track: cinematic_orchestral
+    visual_fallback_chain:
+      - library
+      - higgsfield
+      - grok_imagine
+      - ken_burns
+      - cinematic_placeholder
