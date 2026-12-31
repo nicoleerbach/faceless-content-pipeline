@@ -15,6 +15,10 @@ on:
       count:
         description: Number of videos
         default: "1"
+      review_mode:
+        description: Hold videos for approval instead of posting
+        type: boolean
+        default: false
       dry_run:
         description: Force dry-run even if secrets exist
         type: boolean
@@ -63,6 +67,9 @@ jobs:
           path: |
             library/broll
             runs/history.jsonl
+            runs/script_archive.jsonl
+            runs/clip_usage.jsonl
+            runs/cadence.jsonl
           key: pipeline-state-${{ github.run_id }}
           restore-keys: |
             pipeline-state-
@@ -94,7 +101,8 @@ jobs:
             --niche "${{ steps.mode.outputs.niche }}" \
             --platforms "${{ steps.mode.outputs.platforms }}" \
             --count "${{ steps.mode.outputs.count }}" \
-            ${{ steps.mode.outputs.flags }}
+            ${{ steps.mode.outputs.flags }} \
+            ${{ github.event.inputs.review_mode == 'true' && '--review-mode' || '' }}
 
       - name: Upload latest run artifacts
         if: always()

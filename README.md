@@ -70,8 +70,13 @@ ElevenLabs and Higgsfield are optional adapters selected in config.
 and analytics are separate contexts. Domain models stay free of HTTP, ffmpeg,
 and filesystem details.
 
-**No approval gate.** After setup, a run goes from topic selection to a local
-or uploaded video. Dry-run is the safe default until live secrets exist.
+**Quality gates before posting.** Research records sources. Scripts must cite
+those sources. Novelty, visual variety, AI disclosure, and cadence checks can
+block publishing. Review mode is off by default; turn it on with
+`--review-mode` to hold a finished video instead of uploading it.
+
+**Conservative cadence.** The default cap is 2 Shorts per day. The daily
+workflow produces 1 unless you raise `--count`.
 
 ## Repository layout
 
@@ -104,6 +109,7 @@ Dry-run, no API keys, sample vertical video:
 
 ```bash
 python pipeline.py --niche curious_facts --platforms youtube_shorts --count 1 --dry-run
+python pipeline.py --niche everyday_engineering --platforms youtube_shorts --count 1 --dry-run
 ```
 
 The CLI also accepts:
@@ -117,6 +123,7 @@ Useful flags:
 - `--resume <run_id>` continue a partial run
 - `--force` rerun every stage
 - `--live` require LLM and YouTube secrets
+- `--review-mode` hold the video for approval instead of posting
 - `--voice narrator_premium` select the optional ElevenLabs voice
 
 Without `--live`, missing LLM or YouTube secrets keep the run in dry-run.

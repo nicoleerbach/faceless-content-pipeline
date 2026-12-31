@@ -36,5 +36,7 @@ def test_research_and_script_stages_write_artifacts(repo_root, tmp_path):
     )
     script = scripts["youtube_shorts"]
     assert script.beats[0].role == "hook"
+    assert script.beats[0].source_ids
+    assert topic.sources
     assert script.word_count() > 0
     assert (tmp_path / "script" / "youtube_shorts.json").exists()

@@ -26,7 +26,7 @@ or posting windows load the YAML. This Markdown copy is for humans.
 
 ### Monetization notes
 
-Shorts can earn through the YouTube Partner Program Shorts revenue share once eligibility is met. Retention and a strong first three seconds matter more than raw length. Avoid reused or unoriginal footage that fails YouTube's originality checks. Disclose synthetic or altered content when required by YouTube policy.
+Shorts can earn through the YouTube Partner Program Shorts revenue share once eligibility is met. Retention and a strong first three seconds matter more than raw length. YouTube's inauthentic-content rules reject mass-produced, template-like, repetitive AI videos at the channel level, so each Short needs a sourced claim, a novel script, and varied visuals. Disclose realistic synthetic or altered visuals on upload when required.
 
 ### Content notes
 

@@ -45,6 +45,13 @@ def test_dry_run_produces_vertical_video(repo_root, tmp_path, monkeypatch):
     handoff = json.loads((work / "runs" / document.run_id / "handoff.json").read_text(encoding="utf-8"))
     assert handoff["publish"]["statuses"]["youtube_shorts"] == "dry_run"
     assert "beats" not in handoff
+    assert handoff["quality"]["passed"] is True
+    report = json.loads(Path(handoff["quality"]["report_path"]).read_text(encoding="utf-8"))
+    assert report["sources"]
+    assert report["script_text"]
+    ledger = json.loads((work / "runs" / document.run_id / "analytics" / "run.json").read_text(encoding="utf-8"))
+    assert ledger["sources"]
+    assert ledger["gate_results"]
 
 
 def _copy_runtime_tree(source: Path, destination: Path) -> None:

@@ -5,6 +5,12 @@ def test_catalog_loads_example_niches_and_platform_specs(repo_root):
     catalog = load_catalog(repo_root)
     assert "curious_facts" in catalog.niches
     assert "personal_finance" in catalog.niches
+    assert "everyday_engineering" in catalog.niches
+    assert "animal_behavior" in catalog.niches
+    assert "geography" in catalog.niches
+    assert catalog.niche("everyday_engineering").default_style == "labeled_diagram"
+    assert catalog.pipeline.cadence.max_shorts_per_day == 2
+    assert catalog.pipeline.runtime.review_mode is False
     shorts = catalog.spec("youtube_shorts")
     tiktok = catalog.spec("tiktok")
     assert shorts.width == 1080

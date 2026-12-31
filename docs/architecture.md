@@ -14,6 +14,7 @@ Infrastructure adapters sit outside the domain.
 | Video production | Timeline, shot, master cut | `MasterCut` | Assemble a 9:16 video with burned captions |
 | Publishing | Publication plan, upload receipt | `PublicationPlan` | Post or dry-run a finished cut |
 | Performance analytics | Run ledger, reuse counts | `RunLedgerEntry` | Record what ran so later ranking can learn |
+| Quality and compliance | Source, claim, gate, novelty | `QualityReport` | Block publishing when a Short is unsourced, repetitive, or visually stale |
 
 A shared kernel holds identifiers (`RunId`, `NicheId`, `PlatformId`) and media
 values (`Duration`, `FrameSize`). It stays small on purpose.
@@ -26,6 +27,8 @@ flowchart LR
   Scripting -->|PlatformScript path| Assets[Asset sourcing]
   Assets -->|AssetPack path| Production[Video production]
   Production -->|MasterCut path| Publishing[Publishing]
+  Production -->|MasterCut path| Quality[Quality gates]
+  Quality -->|pass| Publishing
   Publishing -->|UploadReceipt path| Analytics[Performance analytics]
   Assets -->|ingest new clips| Library[(B-roll library)]
   Library -->|reuse search| Assets
@@ -111,3 +114,17 @@ production, and publish stages load only the platforms they need.
 TikTok is specified and can be selected in config. Publishing to TikTok still
 needs a `ChannelPublisher` adapter; until then the dry-run publisher records a
 skipped or dry-run receipt.
+
+## Quality gates
+
+YouTube's inauthentic-content rules treat mass-produced, repetitive AI videos as
+a channel-level risk. Before publish, the quality context checks:
+
+1. Research recorded sources, and every factual script beat cites a supporting snippet.
+2. The topic and script are not too similar to past runs.
+3. The same B-roll clip is not overused in this video or across recent videos, and footage matches each line.
+4. Realistic AI visuals set the upload disclosure flag.
+5. The run record stores the script, sources, and gate results.
+
+Cadence defaults to at most 2 Shorts per day. Review mode is off unless
+`runtime.review_mode` or `--review-mode` is set.
