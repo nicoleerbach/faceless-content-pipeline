@@ -65,7 +65,19 @@ class MockScriptComposer:
         unsupported_claims: list[str] | None = None,
         script_mode: str = "explainer",
         art_direction: str = "",
+        reference_story: dict | None = None,
     ) -> PlatformScript:
+        if script_mode == "reference_story":
+            return ReferenceStoryComposer().compose(
+                topic_title=topic_title,
+                topic_hook=topic_hook,
+                keywords=keywords,
+                platform_id=platform_id,
+                target_length_sec=target_length_sec,
+                cta=cta,
+                art_direction=art_direction,
+                reference_story=reference_story or {},
+            )
         if script_mode == "cinematic_made":
             return MockMadeComposer().compose(
                 niche_id=niche_id,
@@ -141,6 +153,103 @@ class MockScriptComposer:
         )
 
 
+class ReferenceStoryComposer:
+    """Dry-run composer: paraphrase the reference outline in stored order."""
+
+    def compose(
+        self,
+        *,
+        topic_title: str,
+        topic_hook: str,
+        keywords: list[str],
+        platform_id: str,
+        target_length_sec: float,
+        cta: str,
+        art_direction: str,
+        reference_story: dict,
+    ) -> PlatformScript:
+        beats_payload = list(reference_story.get("beats") or [])
+        if not beats_payload:
+            raise ValueError("Reference story is missing ordered beats")
+        query = keywords[0] if keywords else topic_title
+        script_beats: list[ScriptBeat] = []
+        layouts = [
+            "drop_through",
+            "hero_circle",
+            "closeup",
+            "exploded",
+            "context_hero",
+            "grid",
+            "split",
+            "counter",
+            "text_card",
+        ]
+        backgrounds = ("white", "accent", "black")
+        motions = ("drop", "rise", "slide", "pop")
+        line_index = 0
+        for beat in beats_payload:
+            lines = [str(line).strip() for line in beat.get("lines") or [] if str(line).strip()]
+            if not lines:
+                lines = [str(beat.get("summary") or topic_hook)]
+            for line in lines:
+                role = "opening" if line_index == 0 else "process"
+                words = line.split()
+                script_beats.append(
+                    ScriptBeat(
+                        role=role,
+                        text=line,
+                        visual_query=f"{query} {beat.get('id')}",
+                        claim=str(beat.get("summary") or line),
+                        visual_prompt=f"{art_direction} {query} {beat.get('id')}".strip(),
+                        shot_kind="hero",
+                        background=backgrounds[line_index % 3],
+                        hero_object=query,
+                        context_prompt=f"grayscale factory view of {query} {beat.get('id')}",
+                        impact_word=words[-1].strip("."),
+                        motion=motions[line_index % 4],
+                        text_chunks=tuple(_phrase_chunks(words)),
+                        layout=layouts[line_index % len(layouts)],
+                        reference_beat_id=str(beat["id"]),
+                        reference_order=int(beat["order"]),
+                    )
+                )
+                line_index += 1
+        if script_beats:
+            last = script_beats[-1]
+            script_beats[-1] = ScriptBeat(
+                role="loop",
+                text=last.text,
+                visual_query=last.visual_query,
+                claim=last.claim,
+                visual_prompt=last.visual_prompt,
+                shot_kind=last.shot_kind,
+                background=last.background,
+                hero_object=last.hero_object,
+                context_prompt=last.context_prompt,
+                impact_word=last.impact_word,
+                motion=last.motion,
+                text_chunks=last.text_chunks,
+                layout=last.layout,
+                reference_beat_id=last.reference_beat_id,
+                reference_order=last.reference_order,
+            )
+        opening = script_beats[0].text
+        return PlatformScript(
+            platform_id=PlatformId(platform_id),
+            topic_id=TopicId(slugify(topic_title)),
+            title=topic_title[:90],
+            hook=opening,
+            beats=script_beats,
+            cta=cta,
+            description=f"{topic_hook} {cta}",
+            hashtags=["ForgedStory", "shorts"],
+            target_duration=Duration(target_length_sec),
+            sources=[],
+            script_mode="reference_story",
+            loop_line=script_beats[-1].text,
+        )
+
+
 class MockMadeComposer:
     def compose(
         self,
@@ -162,7 +271,9 @@ class MockMadeComposer:
         unsupported_claims: list[str] | None = None,
         script_mode: str = "cinematic_made",
         art_direction: str = "",
+        reference_story: dict | None = None,
     ) -> PlatformScript:
+        del reference_story
         query = keywords[0] if keywords else topic_title
         source_ids = tuple(source["source_id"] for source in sources[:1])
         snippet = sources[0]["snippet"] if sources else topic_hook
@@ -252,7 +363,9 @@ class MockCinematicComposer:
         unsupported_claims: list[str] | None = None,
         script_mode: str = "cinematic_story",
         art_direction: str = "",
+        reference_story: dict | None = None,
     ) -> PlatformScript:
+        del reference_story
         query = keywords[0] if keywords else topic_title
         source_ids = tuple(source["source_id"] for source in sources[:1])
         snippet = sources[0]["snippet"] if sources else topic_hook
@@ -390,6 +503,10 @@ class LlmTopicEvaluator:
                     source=existing.source,
                     notes=existing.notes,
                     sources=llm_sources or existing.sources,
+                    materials=existing.materials,
+                    process_steps=existing.process_steps,
+                    reference_id=existing.reference_id,
+                    reference_story=existing.reference_story,
                 )
             overall = float(item.get("score", 0.5))
             score = TopicScore(novelty=overall, niche_fit=overall, hook_strength=overall, safety=1.0)
@@ -434,6 +551,7 @@ class LlmScriptComposer:
         unsupported_claims: list[str] | None = None,
         script_mode: str = "explainer",
         art_direction: str = "",
+        reference_story: dict | None = None,
     ) -> PlatformScript:
         prompt = (
             prompt_template.replace("{{niche_name}}", niche_id)
@@ -450,6 +568,7 @@ class LlmScriptComposer:
             .replace("{{content_notes}}", content_notes)
             .replace("{{sources_json}}", json.dumps(sources))
             .replace("{{unsupported_claims}}", json.dumps(unsupported_claims or []))
+            .replace("{{reference_json}}", json.dumps(reference_story or {}))
         )
         data = self.client.complete_json(prompt)
         beats = [
@@ -470,6 +589,8 @@ class LlmScriptComposer:
                 text_chunks=tuple(beat.get("text_chunks") or []),
                 counter_value=beat.get("counter_value"),
                 layout=str(beat.get("layout") or ""),
+                reference_beat_id=str(beat.get("reference_beat_id") or ""),
+                reference_order=int(beat.get("reference_order") or 0),
             )
             for beat in data.get("beats", [])
         ]
@@ -492,6 +613,7 @@ class LlmScriptComposer:
                 unsupported_claims=unsupported_claims,
                 script_mode=script_mode,
                 art_direction=art_direction,
+                reference_story=reference_story,
             )
         return PlatformScript(
             platform_id=PlatformId(platform_id),

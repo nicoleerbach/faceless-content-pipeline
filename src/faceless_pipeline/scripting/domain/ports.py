@@ -27,6 +27,7 @@ class ScriptComposer(Protocol):
         unsupported_claims: list[str] | None = None,
         script_mode: str = "explainer",
         art_direction: str = "",
+        reference_story: dict | None = None,
     ) -> PlatformScript:
         """Write one platform script."""
 
