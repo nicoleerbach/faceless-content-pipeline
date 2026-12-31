@@ -1,0 +1,26 @@
+"""Anti-corruption: research brief artifacts become scripting inputs."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True, slots=True)
+class ScriptingTopic:
+    topic_id: str
+    title: str
+    hook: str
+    keywords: list[str]
+
+
+def topic_from_brief_payload(payload: dict) -> ScriptingTopic:
+    selected_id = payload["selected_topic_id"]
+    for topic in payload["topics"]:
+        if topic["topic_id"] == selected_id:
+            return ScriptingTopic(
+                topic_id=topic["topic_id"],
+                title=topic["title"],
+                hook=topic["hook"],
+                keywords=list(topic.get("keywords") or []),
+            )
+    raise ValueError("Selected topic is missing from the research brief")
