@@ -36,9 +36,17 @@ STOPWORDS = {"a", "an", "the", "and", "or", "of", "to", "in", "on", "for", "this
 class ScenePlanService:
     """Fill scene fields and keep consecutive layouts distinct."""
 
-    def complete(self, script: PlatformScript, hero_object: str) -> PlatformScript:
+    def complete(
+        self,
+        script: PlatformScript,
+        hero_object: str,
+        layouts: tuple[str, ...] | list[str] | None = None,
+        motions: tuple[str, ...] | list[str] | None = None,
+    ) -> PlatformScript:
         if script.script_mode not in {"cinematic_made", "cinematic_story", "reference_story"}:
             return script
+        layout_library = tuple(layouts or LAYOUTS)
+        motion_library = tuple(motions or MOTIONS)
         planned: list[ScriptBeat] = []
         previous_layout = ""
         previous_background = ""
@@ -49,6 +57,8 @@ class ScenePlanService:
                 hero_object,
                 previous_layout=previous_layout,
                 previous_background=previous_background,
+                layouts=layout_library,
+                motions=motion_library,
             )
             planned.append(planned_beat)
             previous_layout = planned_beat.layout
@@ -64,16 +74,18 @@ class ScenePlanService:
         *,
         previous_layout: str,
         previous_background: str,
+        layouts: tuple[str, ...],
+        motions: tuple[str, ...],
     ) -> ScriptBeat:
         words = beat.text.split()
         impact = beat.impact_word or _impact_word(words)
         chunks = beat.text_chunks or tuple(_chunks(words))
-        layout = _pick_layout(beat, index, previous_layout)
+        layout = _pick_layout(beat, index, previous_layout, layouts)
         background = beat.background if beat.background in BACKGROUNDS else BACKGROUNDS[index % 3]
         if background == previous_background:
             background = BACKGROUNDS[(BACKGROUNDS.index(background) + 1) % 3]
         graphic = _graphic_for_layout(layout, beat.graphic)
-        motion = beat.motion if beat.motion in MOTIONS else "pop"
+        motion = beat.motion if beat.motion in motions else motions[0]
         if layout == "drop_through":
             motion = "drop"
         return replace(
@@ -89,16 +101,16 @@ class ScenePlanService:
         )
 
 
-def _pick_layout(beat: ScriptBeat, index: int, previous_layout: str) -> str:
+def _pick_layout(beat: ScriptBeat, index: int, previous_layout: str, layouts: tuple[str, ...]) -> str:
     preferred = []
-    if beat.layout in LAYOUTS:
+    if beat.layout in layouts:
         preferred.append(beat.layout)
-    preferred.extend(ROLE_LAYOUTS.get(beat.role, LAYOUTS))
-    preferred.extend(LAYOUTS)
+    preferred.extend(layout for layout in ROLE_LAYOUTS.get(beat.role, layouts) if layout in layouts)
+    preferred.extend(layouts)
     for layout in preferred:
         if layout != previous_layout:
             return layout
-    return LAYOUTS[index % len(LAYOUTS)]
+    return layouts[index % len(layouts)]
 
 
 def _graphic_for_layout(layout: str, current: str) -> str:

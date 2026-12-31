@@ -9,7 +9,9 @@ from pathlib import Path
 
 from faceless_pipeline.assets.application.acl import script_view_from_payload
 from faceless_pipeline.config.loader import ConfigCatalog
+from faceless_pipeline.config.style_picker import choose_style
 from faceless_pipeline.infrastructure.composition import PipelineServices
+from faceless_pipeline.infrastructure.style_locks import JsonStyleLockStore
 from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
 from faceless_pipeline.orchestration.handoff import (
     AnalyticsHandoff,
@@ -76,10 +78,9 @@ class PipelineOrchestrator:
     ) -> list[HandoffDocument]:
         channel = self.catalog.channel(channel_id) if channel_id else self.catalog.channel_for_niche(niche_id)
         niche = self.catalog.niche(niche_id)
-        style = style_id or (channel.style if channel else niche.default_style)
+        locks = JsonStyleLockStore(self.root / self.catalog.pipeline.paths.runs / "style_locks.json")
         voice = voice_id or (channel.voice if channel else niche.default_voice)
         mode = cost_mode or (channel.cost_mode if channel else niche.cost_mode)
-        self.catalog.style(style)
         self.catalog.voice(voice)
         for platform in platforms:
             self.catalog.spec(platform)
@@ -88,6 +89,18 @@ class PipelineOrchestrator:
         documents: list[HandoffDocument] = []
         for index in range(1, count + 1):
             run_id = RunId(resume_run_id) if resume_run_id and count == 1 else RunId.new(niche_id)
+            locked = locks.get(channel.channel_id) if channel else ""
+            style = choose_style(
+                channel=channel,
+                niche=niche,
+                styles=self.catalog.styles,
+                locked_style=locked,
+                video_index=index,
+                requested_style=style_id,
+            )
+            self.catalog.style(style)
+            if channel and channel.style == "auto" and not channel.style_variation and not locked:
+                locks.lock(channel.channel_id, style)
             documents.append(
                 self._run_one(
                     run_id=run_id,
@@ -261,7 +274,9 @@ class PipelineOrchestrator:
             target_length_sec=handoff.target_length_sec,
             prompt_template=prompt,
             destination_dir=run_dir / "script",
-            art_direction=self.catalog.style(handoff.style).art_direction,
+            art_direction=self._art_direction(handoff.style),
+            layouts=list(self.catalog.style(handoff.style).layouts),
+            motions=list(self.catalog.style(handoff.style).motions),
         )
         handoff.script = ScriptHandoff(
             scripts={platform: str(run_dir / "script" / f"{platform}.json") for platform in scripts},
@@ -391,6 +406,13 @@ class PipelineOrchestrator:
         handoff.status = "production_complete"
         store.write(handoff)
         return handoff
+
+    def _art_direction(self, style_id: str) -> str:
+        style = self.catalog.style(style_id)
+        prompts = " ".join(
+            part for part in (style.art_direction, style.visual_prompts.hero, style.visual_prompts.context) if part
+        )
+        return prompts.strip()
 
     def _accounts_for(self, handoff: HandoffDocument) -> dict:
         accounts = dict(self.catalog.platform_accounts)

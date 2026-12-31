@@ -63,6 +63,8 @@ class Channel:
     max_per_day: int
     source: ChannelSource
     secrets: ChannelSecrets
+    style_variation: bool = False
+    allowed_styles: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.channel_id.strip() or not self.niche_id.strip():

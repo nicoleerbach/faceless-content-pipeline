@@ -11,7 +11,7 @@ channels:
     niche: object_origins
     platforms:
       - youtube_shorts
-    style: cinematic_story
+    style: forged_story
     voice: narrator_dramatic
     cost_mode: quality
     cost_cap_usd: 1.50
@@ -35,7 +35,9 @@ channels:
     niche: curious_facts
     platforms:
       - youtube_shorts
-    style: clean_modern
+    style: auto
+    style_variation: false
+    allowed_styles: []
     voice: narrator_calm
     cost_mode: library_first
     cost_cap_usd: 0.50

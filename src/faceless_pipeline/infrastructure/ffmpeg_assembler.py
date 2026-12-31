@@ -210,6 +210,10 @@ def _render_motion_cut(timeline: Timeline, destination: Path, thumbnail: Path, w
         duration=target_duration,
         destination=picture,
         fonts=timeline.fonts_dir,
+        setup_font_file=timeline.setup_font_file,
+        impact_font_file=timeline.impact_font_file,
+        setup_font_size=timeline.setup_font_size,
+        impact_font_size=timeline.impact_font_size,
         alignment=load_alignment(timeline.alignment_path),
     )
     mixed_audio = work / "mix.wav"

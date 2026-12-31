@@ -10,6 +10,7 @@ from faceless_pipeline.analytics.application.record_run import RecordRun
 from faceless_pipeline.assets.application.source_assets import SourceAssets
 from faceless_pipeline.assets.domain.cost import CostBudget
 from faceless_pipeline.config.loader import ConfigCatalog, load_catalog
+from faceless_pipeline.config.style_picker import choose_style
 from faceless_pipeline.infrastructure.archive import (
     JsonCadenceLedger,
     JsonClipUsageLedger,
@@ -44,6 +45,7 @@ from faceless_pipeline.infrastructure.research_sources import (
 )
 from faceless_pipeline.infrastructure.similarity import TokenCosineSimilarity
 from faceless_pipeline.infrastructure.source_strategies import ConfiguredSourceStrategy
+from faceless_pipeline.infrastructure.style_locks import JsonStyleLockStore
 from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
 from faceless_pipeline.infrastructure.visuals import (
     DiagramVisualProvider,
@@ -125,7 +127,13 @@ def build_services(
     cadence = JsonCadenceLedger(root / catalog.pipeline.paths.runs / "cadence.jsonl")
     similarity = TokenCosineSimilarity()
     quality = catalog.pipeline.quality
-    style_id = channel.style if channel else niche.default_style
+    locks = JsonStyleLockStore(root / catalog.pipeline.paths.runs / "style_locks.json")
+    style_id = choose_style(
+        channel=channel,
+        niche=niche,
+        styles=catalog.styles,
+        locked_style=locks.get(channel.channel_id) if channel else "",
+    )
     style = catalog.style(style_id)
     channel_cap = channel.cost_cap_usd if channel else style.cost_cap_usd
     budget = CostBudget(
