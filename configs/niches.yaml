@@ -221,8 +221,8 @@ niches:
       - mechanical cutaway
       - everyday object close-up
 
-  object_made:
-    display_name: Object Made
+  object_origins:
+    display_name: Forged Story
     description: Cinematic explainers of how everyday objects are manufactured, from raw materials to the finished thing in use.
     language: en
     default_style: cinematic_story

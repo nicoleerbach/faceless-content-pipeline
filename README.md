@@ -110,7 +110,7 @@ Dry-run, no API keys, sample vertical video:
 ```bash
 python pipeline.py --niche curious_facts --platforms youtube_shorts --count 1 --dry-run
 python pipeline.py --niche everyday_engineering --platforms youtube_shorts --count 1 --dry-run
-python pipeline.py --niche object_made --platforms youtube_shorts --count 1 --dry-run
+python pipeline.py --niche object_origins --platforms youtube_shorts --count 1 --dry-run
 ```
 
 The CLI also accepts:

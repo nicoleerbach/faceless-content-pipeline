@@ -209,6 +209,8 @@ class PlatformAccountConfig(BaseModel):
     enabled: bool
     publisher: str
     channel_label: str
+    channel_name: str = ""
+    channel_handle: str = ""
     privacy: str = "public"
     made_for_kids: bool = False
     category_id: str | None = None

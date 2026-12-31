@@ -203,7 +203,7 @@ class MockMadeComposer:
             beats=beats,
             cta=cta,
             description=f"{topic_hook} {cta}",
-            hashtags=["objectmade", "shorts"],
+            hashtags=["ForgedStory", "shorts"],
             target_duration=Duration(target_length_sec),
             sources=sources,
             script_mode="cinematic_made",

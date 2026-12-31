@@ -131,8 +131,8 @@ Cadence defaults to at most 2 Shorts per day. Review mode is off unless
 
 ## Cinematic story style
 
-`cinematic_story` is the default style for the `object_made` niche, whose
-working name is Object Made. Research records materials, process steps, and
+`cinematic_story` is the default style for the `object_origins` niche. The
+public channel name is Forged Story (`@ForgedStory`). Research records materials, process steps, and
 sources. The script opens on a striking line, then covers raw materials, 3 to 5
 process steps, a surprising fact, the finished object in use, and a closing
 line that loops into the opening. Each beat carries a macro or slow-motion

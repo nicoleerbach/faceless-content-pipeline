@@ -10,9 +10,9 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     work = tmp_path / "workspace"
     _copy_runtime_tree(repo_root, work)
     monkeypatch.chdir(work)
-    services = build_services(work, dry_run=True, niche_id="object_made")
+    services = build_services(work, dry_run=True, niche_id="object_origins")
     documents = PipelineOrchestrator(services, work).run(
-        niche_id="object_made",
+        niche_id="object_origins",
         platforms=["youtube_shorts"],
         count=1,
         style_id="cinematic_story",

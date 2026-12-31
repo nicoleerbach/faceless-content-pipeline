@@ -30,7 +30,7 @@ Return JSON only:
     }
   ],
   "description": "...",
-  "hashtags": ["objectmade", "shorts"]
+  "hashtags": ["ForgedStory", "shorts"]
 }
 
 Story shape, in order:
@@ -47,5 +47,5 @@ Rules:
 - Keep one art direction across every shot.
 - Every factual beat cites source_ids from the provided sources.
 - Prefer manufacturer pages and reputable explainers already listed in Sources.
-- Do not use trademarked show names in the title, description, or hashtags.
+- Channel branding is Forged Story (@ForgedStory). Do not use trademarked show names in the title, description, or hashtags.
 - The last spoken line must echo the opening so the Short can loop.
