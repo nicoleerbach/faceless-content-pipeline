@@ -83,6 +83,7 @@ class HandoffDocument(BaseModel):
     target_length_sec: float | None = None
     count_index: int = 1
     topic: str = ""
+    channel: str = ""
     status: StageName = "created"
     research: ResearchHandoff | None = None
     script: ScriptHandoff | None = None

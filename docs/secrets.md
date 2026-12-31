@@ -34,6 +34,11 @@ repository secrets with the same names.
 | `YOUTUBE_CLIENT_ID` | YouTube Data API OAuth client |
 | `YOUTUBE_CLIENT_SECRET` | YouTube Data API OAuth client |
 | `YOUTUBE_REFRESH_TOKEN` | Long-lived upload token for the channel |
+| `YOUTUBE_FORGED_STORY_CLIENT_ID` | Optional prefixed Forged Story client id |
+| `YOUTUBE_FORGED_STORY_CLIENT_SECRET` | Optional prefixed Forged Story client secret |
+| `YOUTUBE_FORGED_STORY_REFRESH_TOKEN` | Optional prefixed Forged Story refresh token |
+
+Prefixed secrets win when present. Forged Story falls back to the unprefixed `YOUTUBE_*` names. Other channels use only their own prefix.
 
 ## Optional paid adapters
 

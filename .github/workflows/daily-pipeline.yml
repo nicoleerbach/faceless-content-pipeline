@@ -6,9 +6,12 @@ on:
     - cron: "0 14 * * *"
   workflow_dispatch:
     inputs:
+      channel:
+        description: Optional channel key. Empty runs every enabled channel.
+        default: ""
       niche:
-        description: Niche key from configs/niches.yaml
-        default: curious_facts
+        description: Optional niche key. Used only when channel is empty and you want the old single-niche path.
+        default: ""
       platforms:
         description: Comma-separated platform keys
         default: youtube_shorts
@@ -28,9 +31,37 @@ permissions:
   contents: read
 
 jobs:
-  run-pipeline:
+  list-channels:
+    runs-on: ubuntu-latest
+    outputs:
+      channels: ${{ steps.list.outputs.channels }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: List enabled channels
+        id: list
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          REQUESTED="${{ github.event.inputs.channel || '' }}"
+          if [ -n "$REQUESTED" ]; then
+            echo "channels=[\"$REQUESTED\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo "channels=$(python scripts/list_enabled_channels.py)" >> "$GITHUB_OUTPUT"
+          fi
+
+  run-channel:
+    needs: list-channels
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJson(needs.list-channels.outputs.channels) }}
     env:
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
       LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
@@ -47,6 +78,12 @@ jobs:
       YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
       YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_FORGED_STORY_CLIENT_ID: ${{ secrets.YOUTUBE_FORGED_STORY_CLIENT_ID }}
+      YOUTUBE_FORGED_STORY_CLIENT_SECRET: ${{ secrets.YOUTUBE_FORGED_STORY_CLIENT_SECRET }}
+      YOUTUBE_FORGED_STORY_REFRESH_TOKEN: ${{ secrets.YOUTUBE_FORGED_STORY_REFRESH_TOKEN }}
+      YOUTUBE_CURIOUS_DESK_CLIENT_ID: ${{ secrets.YOUTUBE_CURIOUS_DESK_CLIENT_ID }}
+      YOUTUBE_CURIOUS_DESK_CLIENT_SECRET: ${{ secrets.YOUTUBE_CURIOUS_DESK_CLIENT_SECRET }}
+      YOUTUBE_CURIOUS_DESK_REFRESH_TOKEN: ${{ secrets.YOUTUBE_CURIOUS_DESK_REFRESH_TOKEN }}
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
     steps:
       - name: Check out repository
@@ -74,45 +111,25 @@ jobs:
             runs/script_archive.jsonl
             runs/clip_usage.jsonl
             runs/cadence.jsonl
-          key: pipeline-state-${{ github.run_id }}
+          key: pipeline-state-${{ matrix.channel }}-${{ github.run_id }}
           restore-keys: |
+            pipeline-state-${{ matrix.channel }}-
             pipeline-state-
 
-      - name: Decide dry-run vs live
-        id: mode
-        run: |
-          NICHE="${{ github.event.inputs.niche || 'curious_facts' }}"
-          PLATFORMS="${{ github.event.inputs.platforms || 'youtube_shorts' }}"
-          COUNT="${{ github.event.inputs.count || '1' }}"
-          echo "niche=$NICHE" >> "$GITHUB_OUTPUT"
-          echo "platforms=$PLATFORMS" >> "$GITHUB_OUTPUT"
-          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
-          FORCE_DRY="${{ github.event.inputs.dry_run || 'false' }}"
-          if [ "$FORCE_DRY" = "true" ]; then
-            echo "flags=--dry-run" >> "$GITHUB_OUTPUT"
-            echo "Running dry-run because workflow_dispatch requested it."
-          elif [ -n "$LLM_API_KEY" ] && [ -n "$YOUTUBE_CLIENT_ID" ] && [ -n "$YOUTUBE_CLIENT_SECRET" ] && [ -n "$YOUTUBE_REFRESH_TOKEN" ]; then
-            echo "flags=--live" >> "$GITHUB_OUTPUT"
-            echo "Live secrets detected. Running live mode."
-          else
-            echo "flags=--dry-run" >> "$GITHUB_OUTPUT"
-            echo "Live secrets are missing. Running dry-run."
-          fi
-
-      - name: Run pipeline
+      - name: Run channel
         run: |
           python pipeline.py \
-            --niche "${{ steps.mode.outputs.niche }}" \
-            --platforms "${{ steps.mode.outputs.platforms }}" \
-            --count "${{ steps.mode.outputs.count }}" \
-            ${{ steps.mode.outputs.flags }} \
+            --channel "${{ matrix.channel }}" \
+            --platforms "${{ github.event.inputs.platforms || 'youtube_shorts' }}" \
+            --count "${{ github.event.inputs.count || '1' }}" \
+            ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }} \
             ${{ github.event.inputs.review_mode == 'true' && '--review-mode' || '' }}
 
-      - name: Upload latest run artifacts
+      - name: Upload channel run artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pipeline-runs-${{ github.run_id }}
+          name: pipeline-runs-${{ matrix.channel }}-${{ github.run_id }}
           path: |
             runs/
             library/broll/index.json

@@ -11,6 +11,8 @@ def test_catalog_loads_example_niches_and_platform_specs(repo_root):
     assert catalog.niche("everyday_engineering").default_style == "labeled_diagram"
     assert catalog.niche("object_origins").default_style == "cinematic_story"
     assert catalog.niche("object_origins").script.mode == "reference_story"
+    assert catalog.channel("forged_story").niche_id == "object_origins"
+    assert catalog.channel("curious_desk").enabled is False
     assert catalog.niche("object_origins").queued_topic == "baseball"
     assert catalog.niche("object_origins").display_name == "Forged Story"
     assert catalog.account("youtube_shorts").channel_name == "Forged Story"

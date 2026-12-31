@@ -112,6 +112,7 @@ Dry-run, no API keys, sample vertical video:
 ```bash
 python pipeline.py --niche curious_facts --platforms youtube_shorts --count 1 --dry-run
 python pipeline.py --niche everyday_engineering --platforms youtube_shorts --count 1 --dry-run
+python pipeline.py --channel forged_story --topic baseball --dry-run
 python pipeline.py --niche object_origins --topic baseball --platforms youtube_shorts --count 1 --dry-run
 ```
 
@@ -172,7 +173,7 @@ publisher adapter away.
 
 ## Secrets
 
-See [docs/secrets.md](docs/secrets.md).
+See [docs/secrets.md](docs/secrets.md) and [docs/adding-a-channel.md](docs/adding-a-channel.md).
 
 Live YouTube posting needs:
 

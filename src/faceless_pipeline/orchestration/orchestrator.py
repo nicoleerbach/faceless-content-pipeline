@@ -72,11 +72,13 @@ class PipelineOrchestrator:
         force: bool = False,
         review_mode: bool | None = None,
         topic: str | None = None,
+        channel_id: str | None = None,
     ) -> list[HandoffDocument]:
+        channel = self.catalog.channel(channel_id) if channel_id else self.catalog.channel_for_niche(niche_id)
         niche = self.catalog.niche(niche_id)
-        style = style_id or niche.default_style
-        voice = voice_id or niche.default_voice
-        mode = cost_mode or niche.cost_mode
+        style = style_id or (channel.style if channel else niche.default_style)
+        voice = voice_id or (channel.voice if channel else niche.default_voice)
+        mode = cost_mode or (channel.cost_mode if channel else niche.cost_mode)
         self.catalog.style(style)
         self.catalog.voice(voice)
         for platform in platforms:
@@ -101,6 +103,7 @@ class PipelineOrchestrator:
                     if review_mode is None
                     else review_mode,
                     topic=topic or "",
+                    channel_id=channel.channel_id if channel else "",
                 )
             )
         return documents
@@ -119,6 +122,7 @@ class PipelineOrchestrator:
         force: bool,
         review_mode: bool,
         topic: str = "",
+        channel_id: str = "",
     ) -> HandoffDocument:
         run_dir = self.root / self.catalog.pipeline.paths.runs / run_id.value
         store = HandoffStore(run_dir)
@@ -145,6 +149,7 @@ class PipelineOrchestrator:
                 count_index=count_index,
                 review_mode=review_mode,
                 topic=topic,
+                channel=channel_id,
             )
             store.write(handoff)
             self._enforce_cadence(handoff)
@@ -387,14 +392,34 @@ class PipelineOrchestrator:
         store.write(handoff)
         return handoff
 
+    def _accounts_for(self, handoff: HandoffDocument) -> dict:
+        accounts = dict(self.catalog.platform_accounts)
+        if not handoff.channel:
+            return accounts
+        channel = self.catalog.channel(handoff.channel)
+        youtube = accounts.get("youtube_shorts")
+        if youtube is None:
+            return accounts
+        accounts["youtube_shorts"] = youtube.model_copy(
+            update={
+                "channel_name": channel.display_name,
+                "channel_handle": channel.handle,
+            }
+        )
+        return accounts
+
     def _enforce_cadence(self, handoff: HandoffDocument) -> None:
         cadence = self.catalog.pipeline.cadence
         if handoff.dry_run and not cadence.apply_to_dry_run:
             return
-        posted = self.services.cadence.count_for_day(datetime.now(UTC).date().isoformat())
+        channel = self.catalog.channel(handoff.channel) if handoff.channel else None
+        posted = self.services.cadence.count_for_day(
+            datetime.now(UTC).date().isoformat(),
+            channel_id=handoff.channel,
+        )
         result = CadencePolicy().evaluate(
             posted_today=posted,
-            max_per_day=cadence.max_shorts_per_day,
+            max_per_day=channel.max_per_day if channel else cadence.max_shorts_per_day,
         )
         if not result.passed:
             raise QualityGateFailed(result.detail)
@@ -529,7 +554,7 @@ class PipelineOrchestrator:
             platforms=handoff.platforms,
             cuts={platform: Path(cut.video_path) for platform, cut in handoff.production.cuts.items()},
             scripts=scripts,
-            accounts=self.catalog.platform_accounts,
+            accounts=self._accounts_for(handoff),
             specs=self.catalog.platform_specs,
             dry_run=handoff.dry_run,
             destination=receipts_path,
@@ -550,6 +575,7 @@ class PipelineOrchestrator:
                 self.services.cadence.record(
                     day=datetime.now(UTC).date().isoformat(),
                     run_id=handoff.run_id,
+                    channel_id=handoff.channel,
                 )
         store.write(handoff)
         return handoff

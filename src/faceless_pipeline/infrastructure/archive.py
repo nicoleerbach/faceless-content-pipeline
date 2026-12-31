@@ -68,7 +68,7 @@ class JsonCadenceLedger:
     def __init__(self, path: Path) -> None:
         self.path = path
 
-    def count_for_day(self, day: str) -> int:
+    def count_for_day(self, day: str, channel_id: str = "") -> int:
         if not self.path.exists():
             return 0
         count = 0
@@ -76,11 +76,14 @@ class JsonCadenceLedger:
             if not line.strip():
                 continue
             row = json.loads(line)
-            if row.get("day") == day:
-                count += 1
+            if row.get("day") != day:
+                continue
+            if channel_id and row.get("channel_id") != channel_id:
+                continue
+            count += 1
         return count
 
-    def record(self, *, day: str, run_id: str) -> None:
+    def record(self, *, day: str, run_id: str, channel_id: str = "") -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps({"day": day, "run_id": run_id}) + "\n")
+            handle.write(json.dumps({"day": day, "run_id": run_id, "channel_id": channel_id}) + "\n")
