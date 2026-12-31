@@ -1,0 +1,276 @@
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+
+class RankingWeights(BaseModel):
+    novelty: float = Field(ge=0, le=1)
+    niche_fit: float = Field(ge=0, le=1)
+    hook_strength: float = Field(ge=0, le=1)
+    safety: float = Field(ge=0, le=1)
+
+    @model_validator(mode="after")
+    def weights_sum_to_one(self) -> RankingWeights:
+        total = self.novelty + self.niche_fit + self.hook_strength + self.safety
+        if abs(total - 1.0) > 0.02:
+            raise ValueError("ranking weights must sum to 1.0")
+        return self
+
+
+class SeedTopic(BaseModel):
+    title: str
+    hook: str
+    keywords: list[str] = Field(default_factory=list)
+
+
+class NicheResearchConfig(BaseModel):
+    sources: list[str]
+    recency_days: int = Field(ge=1, le=90)
+    ranking_weights: RankingWeights
+
+
+class NicheScriptConfig(BaseModel):
+    prompt: str
+    tone: str
+    cta: str
+
+
+class NicheConfig(BaseModel):
+    display_name: str
+    description: str
+    language: str = "en"
+    default_style: str
+    default_voice: str
+    default_platforms: list[str]
+    cost_mode: Literal["library_first", "balanced", "quality"] = "library_first"
+    keywords: list[str]
+    seed_topics: list[SeedTopic]
+    forbidden_topics: list[str] = Field(default_factory=list)
+    research: NicheResearchConfig
+    script: NicheScriptConfig
+    visual_queries: list[str] = Field(default_factory=list)
+
+
+class NichesFile(BaseModel):
+    schema_version: str
+    niches: dict[str, NicheConfig]
+
+
+class CaptionStyle(BaseModel):
+    font_name: str
+    font_size: int = Field(ge=24, le=120)
+    primary_color: str
+    outline_color: str
+    outline: int = Field(ge=0, le=12)
+    margin_v: int = Field(ge=40, le=600)
+    alignment: int = Field(ge=1, le=9)
+
+
+class StylePacing(BaseModel):
+    clip_min_sec: float = Field(gt=0)
+    clip_max_sec: float = Field(gt=0)
+    ken_burns: bool = False
+
+    @model_validator(mode="after")
+    def min_before_max(self) -> StylePacing:
+        if self.clip_min_sec > self.clip_max_sec:
+            raise ValueError("clip_min_sec cannot exceed clip_max_sec")
+        return self
+
+
+class StyleMusic(BaseModel):
+    enabled: bool = True
+    volume: float = Field(ge=0, le=1)
+
+
+class StyleConfig(BaseModel):
+    display_name: str
+    background_color: str
+    accent_color: str
+    caption: CaptionStyle
+    pacing: StylePacing
+    music: StyleMusic
+    visual_fallback_chain: list[str]
+
+
+class StylesFile(BaseModel):
+    schema_version: str
+    styles: dict[str, StyleConfig]
+
+
+class VoiceMockConfig(BaseModel):
+    words_per_minute: int = Field(ge=80, le=220)
+    tone_hz: int = Field(ge=80, le=800)
+
+
+class VoiceConfig(BaseModel):
+    display_name: str
+    provider: Literal["edge_tts", "piper", "elevenlabs", "mock"]
+    provider_voice_id: str
+    language: str = "en"
+    speaking_rate: float = Field(gt=0, le=2)
+    stability: float = Field(default=0.45, ge=0, le=1)
+    similarity_boost: float = Field(default=0.75, ge=0, le=1)
+    piper_model: str | None = None
+    mock: VoiceMockConfig
+
+
+class VoicesFile(BaseModel):
+    schema_version: str
+    voices: dict[str, VoiceConfig]
+
+
+class PlatformApiSpec(BaseModel):
+    publisher: str
+    privacy_default: str = "public"
+    category_id: str | None = None
+    made_for_kids: bool = False
+
+
+class PlatformSpec(BaseModel):
+    display_name: str
+    status: Literal["active", "planned"]
+    aspect: str
+    width: int
+    height: int
+    max_length_sec: int = Field(gt=0)
+    min_length_sec: int = Field(gt=0)
+    preferred_length_sec: int = Field(gt=0)
+    fps: int = Field(gt=0)
+    video_codec: str
+    audio_codec: str
+    container: str
+    max_file_size_mb: int = Field(gt=0)
+    title_max_chars: int = Field(gt=0)
+    description_max_chars: int = Field(gt=0)
+    caption_max_chars: int = Field(gt=0)
+    hashtag_limit: int = Field(ge=0)
+    burned_captions: bool = True
+    monetization_notes: str
+    content_notes: str
+    optimal_posting_windows: list[str]
+    timezone_hint: str
+    api: PlatformApiSpec
+
+    @field_validator("aspect")
+    @classmethod
+    def aspect_has_colon(cls, value: str) -> str:
+        if ":" not in value:
+            raise ValueError("aspect must look like 9:16")
+        return value
+
+    @model_validator(mode="after")
+    def lengths_are_ordered(self) -> PlatformSpec:
+        if self.min_length_sec > self.preferred_length_sec:
+            raise ValueError("min_length_sec cannot exceed preferred_length_sec")
+        if self.preferred_length_sec > self.max_length_sec:
+            raise ValueError("preferred_length_sec cannot exceed max_length_sec")
+        if self.height <= self.width and self.aspect == "9:16":
+            raise ValueError("9:16 specs must use a vertical frame")
+        return self
+
+
+class PlatformSpecsFile(BaseModel):
+    schema_version: str
+    updated: str
+    platforms: dict[str, PlatformSpec]
+
+
+class PlatformSecrets(BaseModel):
+    client_id_env: str | None = None
+    client_secret_env: str | None = None
+    refresh_token_env: str | None = None
+    client_key_env: str | None = None
+
+
+class PlatformAccountConfig(BaseModel):
+    enabled: bool
+    publisher: str
+    channel_label: str
+    privacy: str = "public"
+    made_for_kids: bool = False
+    category_id: str | None = None
+    default_language: str = "en"
+    secrets: PlatformSecrets
+    hashtags: list[str] = Field(default_factory=list)
+    title_template: str
+    description_template: str
+
+
+class PlatformsFile(BaseModel):
+    schema_version: str
+    defaults: dict[str, bool] = Field(default_factory=dict)
+    accounts: dict[str, PlatformAccountConfig]
+
+
+class PipelinePaths(BaseModel):
+    configs: str
+    prompts: str
+    runs: str
+    library: str
+    docs: str
+
+
+class PipelineRuntime(BaseModel):
+    default_count: int = Field(ge=1, le=20)
+    default_platforms: list[str]
+    retries: int = Field(ge=1, le=8)
+    retry_backoff_sec: float = Field(gt=0)
+    dry_run_length_sec: int = Field(ge=4, le=30)
+    log_level: str = "INFO"
+
+
+class LlmProviderConfig(BaseModel):
+    adapter: str
+    api_key_env: str
+    base_url_env: str
+    model_env: str
+    default_base_url: str
+    default_model: str
+
+
+class TtsProviderConfig(BaseModel):
+    default_adapter: Literal["edge_tts", "piper", "elevenlabs", "mock"] = "edge_tts"
+    fallback_adapters: list[str] = Field(default_factory=lambda: ["piper", "mock"])
+    elevenlabs_api_key_env: str = "ELEVENLABS_API_KEY"
+    piper_model_env: str = "PIPER_MODEL"
+
+
+class VisualProviderConfig(BaseModel):
+    pexels_api_key_env: str
+    pixabay_api_key_env: str
+    higgsfield_api_key_env: str
+    higgsfield_base_url_env: str
+
+
+class ResearchProviderConfig(BaseModel):
+    youtube_api_key_env: str
+    reddit_user_agent: str
+
+
+class PipelineProviders(BaseModel):
+    llm: LlmProviderConfig
+    tts: TtsProviderConfig
+    visuals: VisualProviderConfig
+    research: ResearchProviderConfig
+
+
+class LibraryConfig(BaseModel):
+    reuse_threshold: dict[str, float]
+    max_clip_reuse_per_run: int = Field(ge=1)
+
+
+class CostModePolicy(BaseModel):
+    allow_ai_generation: bool
+    prefer_stock: bool
+
+
+class PipelineConfig(BaseModel):
+    schema_version: str
+    paths: PipelinePaths
+    runtime: PipelineRuntime
+    providers: PipelineProviders
+    library: LibraryConfig
+    cost_modes: dict[str, CostModePolicy]
