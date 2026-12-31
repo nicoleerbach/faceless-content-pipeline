@@ -58,6 +58,31 @@ def test_public_summary_omits_scripts_and_media(tmp_path, monkeypatch):
     assert "beats" not in summary
 
 
+def test_public_job_summary_omits_script_frames_and_private_links(tmp_path, monkeypatch):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    from faceless_pipeline.infrastructure.review_packet import write_public_job_summary
+
+    write_public_job_summary(status="held_for_review", quality_passed=True, spent_usd=0.12)
+    text = summary.read_text(encoding="utf-8")
+    assert "held_for_review" in text
+    assert "pass" in text
+    assert "$0.12" in text
+    assert "League standards" not in text
+    assert "youtube.com/shorts" not in text
+    assert "contact_sheet" not in text
+    assert ".jpg" not in text
+    assert ".mp4" not in text
+
+
+def test_workflow_uploads_only_encrypted_review_packet(repo_root):
+    workflow = (repo_root / ".github" / "workflows" / "daily-pipeline.yml").read_text(encoding="utf-8")
+    assert "runs/*/review/packet.age" in workflow
+    assert "contact_sheet.jpg" not in workflow
+    assert "REVIEW_AGE_RECIPIENT" in workflow
+    assert "youtube_shorts.mp4" not in workflow
+
+
 def test_log_redaction_hides_tokens(monkeypatch, caplog):
     monkeypatch.setenv("YOUTUBE_REFRESH_TOKEN", "refresh-token-value")
     message = redact_text("upload failed for refresh-token-value and Bearer abc.def")

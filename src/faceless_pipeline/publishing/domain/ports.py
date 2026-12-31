@@ -12,6 +12,9 @@ class ChannelPublisher(Protocol):
     def publish(self, plan: PublicationPlan) -> UploadReceipt:
         ...
 
+    def set_privacy(self, video_id: str, privacy: str) -> UploadReceipt:
+        ...
+
 
 class ReceiptStore(Protocol):
     def save(self, receipts: list[UploadReceipt], destination: Path) -> Path:

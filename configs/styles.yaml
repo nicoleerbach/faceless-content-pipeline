@@ -211,7 +211,6 @@ styles:
     - grok_imagine
     - higgsfield
     - ken_burns
-    - cinematic_placeholder
     tags:
     - manufacturing
     - object

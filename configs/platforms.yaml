@@ -13,7 +13,7 @@ accounts:
     channel_label: primary
     channel_name: Forged Story
     channel_handle: "@ForgedStory"
-    privacy: public
+    privacy: private
     made_for_kids: false
     category_id: "22"
     default_language: en
@@ -37,7 +37,7 @@ accounts:
     enabled: false
     publisher: tiktok_content_posting
     channel_label: primary
-    privacy: public
+    privacy: private
     secrets:
       client_key_env: TIKTOK_CLIENT_KEY
       client_secret_env: TIKTOK_CLIENT_SECRET

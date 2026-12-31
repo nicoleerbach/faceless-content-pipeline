@@ -19,9 +19,10 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
         voice_id="narrator_dramatic",
     )
     document = documents[0]
-    assert document.status == "logged"
-    assert document.quality is not None and document.quality.passed
+    assert document.status == "held_for_review"
     video = Path(document.production.cuts["youtube_shorts"].video_path)
+    assert (video.parents[1] / "review" / "contact_sheet.jpg").exists()
+    assert document.quality is not None and document.quality.passed
     probe = subprocess.run(
         [
             "ffprobe",

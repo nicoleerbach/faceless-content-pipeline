@@ -27,6 +27,16 @@ class DryRunPublisher:
             ),
         )
 
+    def set_privacy(self, video_id: str, privacy: str) -> UploadReceipt:
+        return UploadReceipt(
+            platform_id=PlatformId(self.platform_id),
+            status="dry_run",
+            remote_id=video_id,
+            url=None,
+            dry_run=True,
+            detail=f"Skipped privacy change to {privacy} for {video_id}.",
+        )
+
 
 class YoutubePublisher:
     platform_id = "youtube_shorts"
@@ -92,6 +102,29 @@ class YoutubePublisher:
             url=f"https://youtube.com/shorts/{video_id}",
             dry_run=False,
             detail="Uploaded through the YouTube Data API.",
+        )
+
+    def set_privacy(self, video_id: str, privacy: str) -> UploadReceipt:
+        token = _refresh_access_token(
+            client_id_env=self.client_id_env,
+            client_secret_env=self.client_secret_env,
+            refresh_token_env=self.refresh_token_env,
+        )
+        response = httpx.put(
+            "https://www.googleapis.com/youtube/v3/videos",
+            params={"part": "status"},
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            json={"id": video_id, "status": {"privacyStatus": privacy}},
+            timeout=30.0,
+        )
+        response.raise_for_status()
+        return UploadReceipt(
+            platform_id=PlatformId(self.platform_id),
+            status="published" if privacy == "public" else privacy,
+            remote_id=video_id,
+            url=f"https://youtube.com/shorts/{video_id}",
+            dry_run=False,
+            detail=f"Set YouTube privacy to {privacy}.",
         )
 
 

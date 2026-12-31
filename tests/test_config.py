@@ -37,7 +37,9 @@ def test_catalog_loads_example_niches_and_platform_specs(repo_root):
     assert catalog.pipeline.providers.visuals.max_usd_per_video == 1.50
     assert catalog.voice("narrator_dramatic").provider == "xai_tts"
     assert catalog.pipeline.cadence.max_shorts_per_day == 2
-    assert catalog.pipeline.runtime.review_mode is False
+    assert catalog.pipeline.runtime.review_mode is True
+    assert catalog.account("youtube_shorts").privacy == "private"
+    assert catalog.channel("forged_story").require_approval is True
     shorts = catalog.spec("youtube_shorts")
     tiktok = catalog.spec("tiktok")
     assert shorts.width == 1080

@@ -47,6 +47,7 @@ from faceless_pipeline.infrastructure.similarity import TokenCosineSimilarity
 from faceless_pipeline.infrastructure.source_strategies import ConfiguredSourceStrategy
 from faceless_pipeline.infrastructure.style_locks import JsonStyleLockStore
 from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
+from faceless_pipeline.infrastructure.vision import LlmVisionReviewer, MockVisionReviewer
 from faceless_pipeline.infrastructure.visuals import (
     DiagramVisualProvider,
     PexelsVisualProvider,
@@ -78,6 +79,7 @@ class PipelineServices:
     clip_usage: JsonClipUsageLedger
     cadence: JsonCadenceLedger
     similarity: TokenCosineSimilarity
+    vision: LlmVisionReviewer | MockVisionReviewer | None = None
 
 
 def build_services(
@@ -208,6 +210,11 @@ def build_services(
         clip_usage=clip_usage,
         cadence=cadence,
         similarity=similarity,
+        vision=(
+            MockVisionReviewer()
+            if dry_run or llm is None
+            else LlmVisionReviewer(llm)
+        ),
     )
 
 
