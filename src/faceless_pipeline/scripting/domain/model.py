@@ -44,23 +44,9 @@ class ScriptBeat:
     reference_order: int = 0
 
     def __post_init__(self) -> None:
-        allowed = {
-            "hook",
-            "body",
-            "cta",
-            "setup",
-            "question",
-            "epiphany",
-            "resolution",
-            "loop",
-            "title_card",
-            "opening",
-            "materials",
-            "process",
-            "surprise",
-            "in_use",
-        }
-        if self.role not in allowed:
+        from faceless_pipeline.scripting.domain.roles import ALLOWED_ROLES
+
+        if self.role not in ALLOWED_ROLES:
             raise InvariantViolation(f"Unknown beat role: {self.role}")
         if not self.text.strip():
             raise InvariantViolation("Beat text cannot be empty")

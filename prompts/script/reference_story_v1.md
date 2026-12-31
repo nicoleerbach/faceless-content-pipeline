@@ -47,6 +47,9 @@ Rules:
 - Keep beats in reference order. Condensing may use more than one line per beat, but never go backward.
 - Every fact and number must appear in the reference outline.
 - Each beat maps to reference_beat_id and reference_order.
-- Open with role opening and end with role loop.
+- Allowed beat roles are exactly: opening, process, loop.
+- The first beat role must be opening. The last beat role must be loop. Every middle beat role must be process.
+- Do not use roles such as beat, step, hook, body, or cta.
+- Each beat text is 3 to 14 words.
 - Do not use trademarked show names.
 - Channel branding is Forged Story (@ForgedStory).

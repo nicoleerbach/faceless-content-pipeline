@@ -12,7 +12,7 @@ from faceless_pipeline.scripting.domain.model import PlatformScript, WordBudget
 from faceless_pipeline.scripting.domain.ports import PlatformScriptStore, ScriptComposer
 from faceless_pipeline.scripting.domain.scene_plan import ScenePlanService
 from faceless_pipeline.scripting.domain.services import ScriptConstraintService
-from faceless_pipeline.shared_kernel.errors import QualityGateFailed
+from faceless_pipeline.shared_kernel.errors import InvariantViolation, QualityGateFailed
 from faceless_pipeline.shared_kernel.media import Duration
 
 
@@ -132,26 +132,31 @@ class WritePlatformScripts:
             for source in sources
         ]
         for _attempt in range(self.regenerate_attempts + 1):
-            script = self.composer.compose(
-                niche_id=niche.display_name,
-                tone=niche.script.tone,
-                cta=niche.script.cta,
-                topic_title=topic.title,
-                topic_hook=topic.hook,
-                keywords=topic.keywords,
-                platform_id=platform_id,
-                target_length_sec=length,
-                max_length_sec=spec_max,
-                monetization_notes=monetization_notes,
-                content_notes=content_notes,
-                word_budget=budget,
-                prompt_template=prompt_template,
-                sources=source_payload,
-                unsupported_claims=unsupported,
-                script_mode=niche.script.mode,
-                art_direction=art_direction,
-                reference_story=topic.reference_story,
-            )
+            try:
+                script = self.composer.compose(
+                    niche_id=niche.display_name,
+                    tone=niche.script.tone,
+                    cta=niche.script.cta,
+                    topic_title=topic.title,
+                    topic_hook=topic.hook,
+                    keywords=topic.keywords,
+                    platform_id=platform_id,
+                    target_length_sec=length,
+                    max_length_sec=spec_max,
+                    monetization_notes=monetization_notes,
+                    content_notes=content_notes,
+                    word_budget=budget,
+                    prompt_template=prompt_template,
+                    sources=source_payload,
+                    unsupported_claims=unsupported,
+                    script_mode=niche.script.mode,
+                    art_direction=art_direction,
+                    reference_story=topic.reference_story,
+                )
+            except (InvariantViolation, QualityGateFailed) as exc:
+                last_detail = str(exc)
+                unsupported = [last_detail]
+                continue
             script.sources = source_payload
             script.script_mode = niche.script.mode
             hero = topic.keywords[0] if topic.keywords else topic.title
