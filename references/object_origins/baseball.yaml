@@ -1,0 +1,160 @@
+topic_id: baseball
+title: How a baseball is made
+source_url: https://www.youtube.com/watch?v=rFT3PNQqgZE
+note: >
+  Beat outline in our own words. The source video is used only for story order
+  and facts. Do not store or paste the source narration here.
+beats:
+  - id: standards
+    order: 1
+    summary: >
+      Professional baseballs are built to league standards that go back to 1872.
+      Circumference and weight stay uniform so the contest stays equal.
+    facts:
+      - "1872"
+      - league standards
+      - circumference
+      - weight
+    lines:
+      - Since 1872, league standards lock weight and circumference.
+  - id: pill
+    order: 2
+    summary: >
+      The core is a pill, smaller than a golf ball and about 10.5 centimeters
+      around. A cork sphere sits inside the rubber casing.
+    facts:
+      - pill
+      - "10.5"
+      - cork
+      - rubber
+      - golf ball
+    lines:
+      - Cork and rubber form a 10.5 centimeter pill.
+  - id: adhesive
+    order: 3
+    summary: >
+      Hundreds of pills go into a drum. Latex adhesive is poured on, and rollers
+      spin an even coat. The adhesive never fully dries, so the pills stay sticky.
+    facts:
+      - latex
+      - drum
+      - sticky
+      - hundreds
+    lines:
+      - Hundreds of pills get a sticky latex coat.
+  - id: first_wind
+    order: 4
+    summary: A machine spins each pill and winds the first layer of 4-ply wool yarn.
+    facts:
+      - "4-ply"
+      - wool
+    lines:
+      - The first wool layer is 4-ply.
+  - id: second_wind
+    order: 5
+    summary: A second wool layer uses 3-ply yarn and thickens the ball a little more.
+    facts:
+      - "3-ply"
+      - wool
+    lines:
+      - The next wool layer is 3-ply.
+  - id: third_wind
+    order: 6
+    summary: >
+      A third winding uses another 3-ply yarn that is a bit lighter. The yarn
+      layers give resilience, so the ball springs back after repeated hits.
+    facts:
+      - "3-ply"
+      - resilience
+    lines:
+      - A lighter 3-ply layer adds resilience.
+  - id: finish_wind
+    order: 7
+    summary: >
+      The last winding is a much thinner poly-wool blend with a smoother surface.
+      The wound pill is called the center. It is weighed and measured, and the
+      circumference should be 22.5 centimeters.
+    facts:
+      - poly-wool
+      - center
+      - "22.5"
+    lines:
+      - Poly-wool finishes a center near 22.5 centimeters.
+  - id: glue_dry
+    order: 8
+    summary: >
+      Adhesive goes into a spinning drum and the centers are loaded. They tumble,
+      take up the glue, and the wound fibers stick together. Centers air-dry for
+      48 hours and remain sticky.
+    facts:
+      - "48"
+      - adhesive
+      - sticky
+    lines:
+      - Centers dry 48 hours and stay sticky.
+  - id: covers
+    order: 9
+    summary: >
+      A hydraulic press punches figure-eight leather pieces with holes around the
+      edge for stitching. A date and lot number are stamped on. Wet towels make
+      the leather pliable. Water-based adhesive is rolled on one side, and two
+      cutouts are pressed onto the sticky center for an exact fit.
+    facts:
+      - figure-eight
+      - leather
+      - lot number
+      - wet towels
+    lines:
+      - Wet towels ready figure-eight leather covers.
+  - id: stitch
+    order: 10
+    summary: >
+      The covered ball is clamped in a vise. A sewer uses two needles and draws
+      thread through the center and up through the leather holes to cross-stitch.
+      Wax stiffens the thread so slack thread is less likely to tangle. Each ball
+      gets 108 stitches. The factory has 350 sewers and makes 8000 to 10000 balls
+      a day.
+    facts:
+      - "108"
+      - "350"
+      - "8000"
+      - "10000"
+      - wax
+      - two needles
+    lines:
+      - Waxed thread and two needles close 108 stitches.
+      - 350 sewers finish 8000 to 10000 balls daily.
+  - id: finish_stitch
+    order: 11
+    summary: >
+      The last stitch passes through the center and out the other side. Stitches
+      are pulled into a V shape for a consistent look and feel.
+    facts:
+      - last stitch
+      - V shape
+    lines:
+      - The closing stitch is shaped into a V.
+  - id: seam_press
+    order: 12
+    summary: >
+      Balls roll through a press that smooths the seams. Smoother balls are
+      harder to grip and make pitching tougher for professionals.
+    facts:
+      - seams
+      - grip
+      - pitching
+    lines:
+      - A press smooths seams and makes grip harder.
+  - id: stamp_week
+    order: 13
+    summary: >
+      A three-headed stamper adds the trademark, league logo, and commissioner's
+      signature. With drying cycles, a professional baseball takes a week to make.
+      Then it is hit out of play.
+    facts:
+      - three-headed
+      - week
+      - signature
+    lines:
+      - Drying takes a week before the three-headed stamp.
+      - Since 1872, league standards lock weight and circumference.

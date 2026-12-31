@@ -24,6 +24,7 @@ def candidate_from_seed(seed: SeedTopic) -> TopicCandidate:
         source="seed",
         materials=tuple(seed.materials),
         process_steps=tuple(seed.process_steps),
+        reference_id=seed.reference_id,
         sources=tuple(
             SourceCitation(
                 source_id=source.source_id,

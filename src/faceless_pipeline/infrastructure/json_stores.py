@@ -35,6 +35,8 @@ class JsonResearchBriefStore:
                     "safety_ok": topic.safety_ok,
                     "materials": list(topic.candidate.materials),
                     "process_steps": list(topic.candidate.process_steps),
+                    "reference_id": topic.candidate.reference_id,
+                    "reference_story": topic.candidate.reference_story,
                     "sources": [
                         {
                             "source_id": source.source_id,
@@ -68,6 +70,8 @@ class JsonResearchBriefStore:
                 source=item.get("source", "unknown"),
                 materials=tuple(item.get("materials") or []),
                 process_steps=tuple(item.get("process_steps") or []),
+                reference_id=str(item.get("reference_id") or ""),
+                reference_story=item.get("reference_story"),
                 sources=tuple(
                     SourceCitation(
                         source_id=source["source_id"],
@@ -129,6 +133,8 @@ class JsonPlatformScriptStore:
                     "text_chunks": list(beat.text_chunks),
                     "counter_value": beat.counter_value,
                     "layout": beat.layout,
+                    "reference_beat_id": beat.reference_beat_id,
+                    "reference_order": beat.reference_order,
                 }
                 for beat in script.beats
             ],
@@ -162,6 +168,8 @@ class JsonPlatformScriptStore:
                     text_chunks=tuple(beat.get("text_chunks") or []),
                     counter_value=beat.get("counter_value"),
                     layout=beat.get("layout") or "",
+                    reference_beat_id=beat.get("reference_beat_id") or "",
+                    reference_order=int(beat.get("reference_order") or 0),
                 )
                 for beat in payload["beats"]
             ],

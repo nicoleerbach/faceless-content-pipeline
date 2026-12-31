@@ -50,5 +50,8 @@ Thumbs.db
 # Local TTS models
 models/
 
+# Optional local reference transcripts. Commit only paraphrased beat outlines.
+references/**/*.local.txt
+
 # Logs
 *.log
