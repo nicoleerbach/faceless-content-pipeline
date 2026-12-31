@@ -112,7 +112,8 @@ styles:
       Macro and slow-motion cinematic manufacturing shots, 9:16, dark factory
       light, metal graphite and fiber textures, shallow depth of field,
       no on-image text, one consistent art direction across every shot.
-    cost_cap_usd: 2.50
+    cost_cap_usd: 1.50
+    higgsfield_upgrade: false
     dry_run_length_sec: 24
     caption:
       font_name: Liberation Serif
@@ -133,7 +134,7 @@ styles:
       library_track: cinematic_orchestral
     visual_fallback_chain:
       - library
-      - higgsfield
       - grok_imagine
+      - higgsfield
       - ken_burns
       - cinematic_placeholder

@@ -182,9 +182,13 @@ Optional:
 
 - `PEXELS_API_KEY`, `PIXABAY_API_KEY` for free stock
 - `ELEVENLABS_API_KEY` only for an ElevenLabs voice
-- `HIGGSFIELD_API_KEY` for optional AI video
-- `XAI_API_KEY` for Grok Imagine visuals and dramatic xAI TTS
+- `XAI_API_KEY` for primary Grok Imagine cinematic visuals and dramatic xAI TTS
+- `HIGGSFIELD_API_KEY` only if `higgsfield_upgrade` is enabled on the cinematic style
 - `YOUTUBE_API_KEY` for richer research
+
+Default cinematic spend is capped at $1.50 per video. A live Forged Story Short
+is roughly $0.80-$1.20 for Grok Imagine lite 720p shots, plus under a cent for
+xAI TTS.
 
 Default TTS does not need a key.
 

@@ -16,6 +16,10 @@ def test_catalog_loads_example_niches_and_platform_specs(repo_root):
     assert catalog.account("youtube_shorts").channel_handle == "@ForgedStory"
     assert "How It's Made" not in catalog.niche("object_origins").display_name
     assert catalog.style("cinematic_story").edit_template == "cinematic"
+    assert catalog.style("cinematic_story").cost_cap_usd == 1.50
+    assert catalog.style("cinematic_story").higgsfield_upgrade is False
+    assert catalog.style("cinematic_story").visual_fallback_chain[1] == "grok_imagine"
+    assert catalog.pipeline.providers.visuals.max_usd_per_video == 1.50
     assert catalog.voice("narrator_dramatic").provider == "xai_tts"
     assert catalog.pipeline.cadence.max_shorts_per_day == 2
     assert catalog.pipeline.runtime.review_mode is False

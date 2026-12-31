@@ -52,7 +52,7 @@ providers:
     higgsfield_api_key_env: HIGGSFIELD_API_KEY
     higgsfield_base_url_env: HIGGSFIELD_BASE_URL
     xai_api_key_env: XAI_API_KEY
-    max_usd_per_video: 2.50
+    max_usd_per_video: 1.50
   research:
     youtube_api_key_env: YOUTUBE_API_KEY
     reddit_user_agent: faceless-content-pipeline/0.1

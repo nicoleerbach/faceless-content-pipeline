@@ -91,7 +91,7 @@ New clips are tagged and ingested after the run, so later videos get cheaper.
 |---|---|---|
 | Topic evaluator / script composer | Mock in dry-run; OpenAI-compatible LLM when `LLM_API_KEY` exists | Any OpenAI-compatible base URL |
 | Speech synthesizer | edge-tts | Piper (local), xAI TTS, ElevenLabs (paid), mock |
-| Visual provider | Library, then Pexels/Pixabay, then procedural | Higgsfield, Grok Imagine, Ken Burns, cinematic placeholder |
+| Visual provider | Library, then Pexels/Pixabay, then procedural | Grok Imagine (cinematic default), Higgsfield upgrade, Ken Burns, cinematic placeholder |
 | Video assembler | ffmpeg | A MoviePy adapter can implement the same `VideoAssembler` port |
 | Channel publisher | Dry-run publisher | YouTube Data API |
 
@@ -139,5 +139,8 @@ line that loops into the opening. Each beat carries a macro or slow-motion
 manufacturing prompt under one art direction. Dry-run uses placeholder
 cinematic stills with a slow push-in. `everyday_engineering` stays on the
 labeled-diagram explainer path.
-Live runs try the B-roll library, then Higgsfield, then Grok Imagine, then
-Ken Burns, and stop spending when the per-video cost cap is reached.
+Live runs try the B-roll library, then Grok Imagine lite 720p image-to-video
+and stills, then Ken Burns, and stop spending when the per-video cost cap of
+$1.50 is reached. Higgsfield stays available as an optional upgrade when
+`higgsfield_upgrade` is set on the cinematic style. Dramatic narration uses
+xAI TTS when `XAI_API_KEY` is present, then falls back to free edge-tts.

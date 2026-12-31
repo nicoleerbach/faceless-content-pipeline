@@ -111,7 +111,8 @@ class StyleConfig(BaseModel):
     script_mode: Literal["explainer", "cinematic_story"] = "explainer"
     edit_template: Literal["standard", "cinematic"] = "standard"
     art_direction: str = ""
-    cost_cap_usd: float = Field(default=2.50, ge=0)
+    cost_cap_usd: float = Field(default=1.50, ge=0)
+    higgsfield_upgrade: bool = False
     dry_run_length_sec: int | None = Field(default=None, ge=8, le=60)
 
 
@@ -283,7 +284,7 @@ class VisualProviderConfig(BaseModel):
     higgsfield_api_key_env: str
     higgsfield_base_url_env: str
     xai_api_key_env: str = "XAI_API_KEY"
-    max_usd_per_video: float = Field(default=2.50, ge=0)
+    max_usd_per_video: float = Field(default=1.50, ge=0)
 
 
 class ResearchProviderConfig(BaseModel):

@@ -261,6 +261,8 @@ class PipelineOrchestrator:
         policy = self.catalog.pipeline.cost_modes[handoff.cost_mode]
         if not policy.allow_ai_generation:
             chain = [name for name in chain if name not in {"higgsfield", "grok_imagine"}]
+        if not style.higgsfield_upgrade:
+            chain = [name for name in chain if name != "higgsfield"]
         if self.services.dry_run:
             chain = ["library"]
             if style.visual_mode == "labeled_diagram":
