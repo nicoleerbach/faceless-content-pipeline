@@ -5,6 +5,7 @@ from pathlib import Path
 from faceless_pipeline.config.schemas import NicheConfig, PlatformSpec
 from faceless_pipeline.quality.domain.model import SourceCitation
 from faceless_pipeline.quality.domain.ports import ScriptArchive, TextSimilarity
+from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
 from faceless_pipeline.quality.domain.services import FactSupportPolicy, NoveltyPolicy
 from faceless_pipeline.scripting.application.acl import ScriptingTopic
 from faceless_pipeline.scripting.domain.model import PlatformScript, WordBudget
@@ -67,11 +68,16 @@ class WritePlatformScripts:
             spec = specs[platform_id]
             length = target_length_sec or float(spec.preferred_length_sec)
             length = min(max(length, spec.min_length_sec), spec.max_length_sec)
-            cinematic = niche.script.mode in {"cinematic_story", "cinematic_made"}
+            cinematic = niche.script.mode in {"cinematic_story", "cinematic_made", "reference_story"}
             wpm = 110 if cinematic else 150
             budget = WordBudget.from_duration(Duration(length), words_per_minute=wpm)
             if cinematic:
                 budget = WordBudget(target_words=max(budget.target_words, 40), max_words=max(budget.max_words, 80))
+            if niche.script.mode == "reference_story":
+                budget = WordBudget(
+                    target_words=max(budget.target_words, 90),
+                    max_words=max(budget.max_words, 160),
+                )
             script = self._compose_until_supported(
                 niche=niche,
                 topic=topic,
@@ -138,12 +144,31 @@ class WritePlatformScripts:
                 unsupported_claims=unsupported,
                 script_mode=niche.script.mode,
                 art_direction=art_direction,
+                reference_story=topic.reference_story,
             )
             script.sources = source_payload
             script.script_mode = niche.script.mode
             hero = topic.keywords[0] if topic.keywords else topic.title
             script = self.scene_plan.complete(script, hero_object=hero)
             self.constraints.validate(script, budget, title_max)
+            if niche.script.mode == "reference_story":
+                fidelity = ReferenceFidelityPolicy().evaluate(
+                    beats=[
+                        {
+                            "text": beat.text,
+                            "claim": beat.claim or beat.text,
+                            "reference_beat_id": beat.reference_beat_id,
+                        }
+                        for beat in script.beats
+                    ],
+                    reference=topic.reference_story or {},
+                    similarity=self.similarity or _NullSimilarity(),
+                )
+                if fidelity.passed:
+                    return script
+                last_detail = fidelity.detail
+                unsupported = [fidelity.detail]
+                continue
             if self.similarity is None:
                 return script
             fact = self.facts.evaluate(
@@ -174,3 +199,8 @@ class WritePlatformScripts:
             )
             unsupported = [fact.detail] if not fact.passed else [novelty.detail]
         raise QualityGateFailed(last_detail)
+
+
+class _NullSimilarity:
+    def score(self, left: str, right: str) -> float:
+        return 0.0

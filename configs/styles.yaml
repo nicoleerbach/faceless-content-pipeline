@@ -117,7 +117,7 @@ styles:
       type, no camera moves, no grain.
     cost_cap_usd: 1.50
     higgsfield_upgrade: false
-    dry_run_length_sec: 24
+    dry_run_length_sec: 52
     palette:
       black: "#0B0B0B"
       white: "#F7F4EC"

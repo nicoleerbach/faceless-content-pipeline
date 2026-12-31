@@ -40,6 +40,8 @@ class ScriptBeat:
     text_chunks: tuple[str, ...] = ()
     counter_value: int | None = None
     layout: str = ""
+    reference_beat_id: str = ""
+    reference_order: int = 0
 
     def __post_init__(self) -> None:
         allowed = {
@@ -92,6 +94,22 @@ class PlatformScript:
 
     def ensure_structure(self) -> None:
         roles = [beat.role for beat in self.beats]
+        if self.script_mode == "reference_story":
+            if not self.beats or self.beats[0].role != "opening":
+                raise InvariantViolation("Reference story must open with an opening line")
+            if self.beats[-1].role != "loop":
+                raise InvariantViolation("Reference story must end with the loop line")
+            previous = 0
+            for beat in self.beats:
+                if not beat.reference_beat_id:
+                    raise InvariantViolation(f"Reference beat is unmapped: {beat.text}")
+                if beat.reference_order < previous:
+                    raise InvariantViolation("Reference story beats left the source order")
+                previous = beat.reference_order
+                words = beat.text.split()
+                if not 3 <= len(words) <= 14:
+                    raise InvariantViolation(f"Reference line must be 3-14 words: {beat.text}")
+            return
         if self.script_mode == "cinematic_made":
             roles = [beat.role for beat in self.beats]
             process_count = roles.count("process")

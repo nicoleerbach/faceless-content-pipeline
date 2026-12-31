@@ -37,7 +37,7 @@ class ScenePlanService:
     """Fill scene fields and keep consecutive layouts distinct."""
 
     def complete(self, script: PlatformScript, hero_object: str) -> PlatformScript:
-        if script.script_mode not in {"cinematic_made", "cinematic_story"}:
+        if script.script_mode not in {"cinematic_made", "cinematic_story", "reference_story"}:
             return script
         planned: list[ScriptBeat] = []
         previous_layout = ""

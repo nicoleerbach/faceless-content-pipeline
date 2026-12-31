@@ -14,6 +14,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Run the faceless short-form video pipeline.",
     )
     parser.add_argument("--niche", required=True, help="Niche key from configs/niches.yaml")
+    parser.add_argument("--topic", default=None, help="Preferred topic id or title, e.g. baseball")
     parser.add_argument(
         "--platforms",
         default="youtube_shorts",
@@ -74,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         resume_run_id=args.resume,
         force=args.force,
         review_mode=True if args.review_mode else None,
+        topic=args.topic,
     )
     for document in documents:
         video = None

@@ -82,6 +82,7 @@ class HandoffDocument(BaseModel):
     dry_run: bool
     target_length_sec: float | None = None
     count_index: int = 1
+    topic: str = ""
     status: StageName = "created"
     research: ResearchHandoff | None = None
     script: ScriptHandoff | None = None

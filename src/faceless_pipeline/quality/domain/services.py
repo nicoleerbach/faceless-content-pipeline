@@ -131,6 +131,13 @@ class DisclosurePolicy:
 
 class StoryStructurePolicy:
     def evaluate(self, *, beats: list[dict], script_mode: str) -> GateResult:
+        if script_mode == "reference_story":
+            if not beats or beats[0].get("role") != "opening" or beats[-1].get("role") != "loop":
+                return GateResult("story_structure", False, "Reference story must open and close cleanly.")
+            orders = [int(beat.get("reference_order") or 0) for beat in beats]
+            if any(order < 1 for order in orders) or orders != sorted(orders):
+                return GateResult("story_structure", False, "Reference story beats left the source order.")
+            return GateResult("story_structure", True, "Reference story follows the source beat order.")
         if script_mode == "cinematic_made":
             roles = [str(beat.get("role")) for beat in beats]
             process_count = roles.count("process")

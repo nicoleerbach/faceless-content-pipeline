@@ -14,6 +14,7 @@ class ScriptingTopic:
     sources: list[dict]
     materials: list[str]
     process_steps: list[str]
+    reference_story: dict | None = None
 
 
 def topic_from_brief_payload(payload: dict) -> ScriptingTopic:
@@ -28,5 +29,6 @@ def topic_from_brief_payload(payload: dict) -> ScriptingTopic:
                 sources=list(topic.get("sources") or []),
                 materials=list(topic.get("materials") or []),
                 process_steps=list(topic.get("process_steps") or []),
+                reference_story=topic.get("reference_story"),
             )
     raise ValueError("Selected topic is missing from the research brief")

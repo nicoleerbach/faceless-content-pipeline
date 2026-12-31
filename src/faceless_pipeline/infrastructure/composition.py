@@ -36,6 +36,7 @@ from faceless_pipeline.infrastructure.llm import (
     llm_client_from_env,
 )
 from faceless_pipeline.infrastructure.music import LibraryMusicCatalog
+from faceless_pipeline.infrastructure.reference_stories import YamlReferenceStoryLibrary
 from faceless_pipeline.infrastructure.research_sources import (
     RedditHarvester,
     YoutubeSearchHarvester,
@@ -134,6 +135,9 @@ def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServi
             archive=archive,
             similarity=similarity,
             topic_novelty_threshold=quality.topic_novelty_threshold,
+            reference_library=YamlReferenceStoryLibrary(root / niche.reference_dir)
+            if niche.reference_dir
+            else None,
         ),
         write_scripts=WritePlatformScripts(
             composer,

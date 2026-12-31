@@ -34,6 +34,7 @@ class SeedTopic(BaseModel):
     sources: list[SeedSource] = Field(default_factory=list)
     materials: list[str] = Field(default_factory=list)
     process_steps: list[str] = Field(default_factory=list)
+    reference_id: str = ""
 
 
 class NicheResearchConfig(BaseModel):
@@ -46,7 +47,7 @@ class NicheScriptConfig(BaseModel):
     prompt: str
     tone: str
     cta: str
-    mode: Literal["explainer", "cinematic_story", "cinematic_made"] = "explainer"
+    mode: Literal["explainer", "cinematic_story", "cinematic_made", "reference_story"] = "explainer"
 
 
 class NicheConfig(BaseModel):
@@ -63,6 +64,8 @@ class NicheConfig(BaseModel):
     research: NicheResearchConfig
     script: NicheScriptConfig
     visual_queries: list[str] = Field(default_factory=list)
+    queued_topic: str = ""
+    reference_dir: str = ""
 
 
 class NichesFile(BaseModel):

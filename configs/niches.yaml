@@ -238,25 +238,22 @@ niches:
       - factory process
     seed_topics:
       - title: How a baseball is made
-        hook: A baseball starts as a tiny core and ends as a stitched sphere.
+        hook: League rules from 1872 still shape these balls.
         keywords: [baseball, manufacturing, yarn]
-        materials: [cork and rubber pill, wool and cotton yarn, cowhide]
+        reference_id: baseball
+        materials: [cork and rubber pill, wool yarn, leather cover]
         process_steps:
-          - form the pill core
-          - wind yarn under tension
-          - cement and mold the cover
-          - hand-stitch the seams
+          - league standards
+          - pill core
+          - yarn windings
+          - leather covers and stitches
+          - finishing
         sources:
-          - source_id: wiki-baseball-ball
-            title: Baseball (ball)
-            url: https://en.wikipedia.org/wiki/Baseball_(ball)
-            publisher: Wikipedia
-            snippet: A baseball has a rubber or cork core called the pill, wound with wool and cotton yarn, then covered with two cowhide pieces stitched together.
-          - source_id: loc-baseball
-            title: Everyday Mysteries - Baseball
-            url: https://www.loc.gov/everyday-mysteries/item/why-is-a-baseball-stitched/
-            publisher: Library of Congress
-            snippet: The raised stitches on a baseball affect grip and airflow, which is why the cover is sewn rather than glued shut.
+          - source_id: baseball-reference-video
+            title: Baseball reference video
+            url: https://www.youtube.com/watch?v=rFT3PNQqgZE
+            publisher: YouTube
+            snippet: Professional baseballs follow league standards from 1872 and are built from a pill, yarn windings, and a stitched leather cover.
       - title: How a pencil is made
         hook: Graphite and clay become the line inside a cedar slat.
         keywords: [pencil, graphite, cedar]
@@ -317,10 +314,12 @@ niches:
         niche_fit: 0.40
         hook_strength: 0.20
         safety: 0.10
+    queued_topic: baseball
+    reference_dir: references/object_origins
     script:
-      prompt: prompts/script/cinematic_made_v1.md
-      mode: cinematic_made
-      tone: dramatic documentary, short lines, deliberate pauses
+      prompt: prompts/script/reference_story_v1.md
+      mode: reference_story
+      tone: clear manufacturing story, short spoken lines
       cta: From raw material to the object in your hand.
     visual_queries:
       - factory macro

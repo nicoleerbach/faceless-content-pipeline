@@ -120,7 +120,7 @@ skipped or dry-run receipt.
 YouTube's inauthentic-content rules treat mass-produced, repetitive AI videos as
 a channel-level risk. Before publish, the quality context checks:
 
-1. Research recorded sources, and every factual script beat cites a supporting snippet.
+1. Research recorded sources. Explainer scripts cite those sources. Forged Story scripts follow a reference beat outline, keep that order, and stay original.
 2. The topic and script are not too similar to past runs.
 3. The same B-roll clip is not overused in this video or across recent videos, and footage matches each line.
 4. Realistic AI visuals set the upload disclosure flag.
@@ -132,10 +132,10 @@ Cadence defaults to at most 2 Shorts per day. Review mode is off unless
 ## Cinematic story style
 
 `cinematic_story` is the default style for the `object_origins` niche. The
-public channel name is Forged Story (`@ForgedStory`). Research records materials, process steps, and
-sources. The script opens on a striking line, then covers raw materials, 3 to 5
-process steps, a surprising fact, the finished object in use, and a closing
-line that loops into the opening. Each beat carries a macro or slow-motion
+public channel name is Forged Story (`@ForgedStory`). Research loads a
+paraphrased reference beat outline from `references/object_origins/`. Scripting
+retells those beats in order, condensed for a Short. A light gate checks order,
+unsupported numbers or claims, and originality before render. Each beat carries a macro or slow-motion
 manufacturing prompt under one art direction. Dry-run uses placeholder
 cinematic stills with a slow push-in. `everyday_engineering` stays on the
 labeled-diagram explainer path.
