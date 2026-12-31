@@ -422,6 +422,52 @@ class PipelineOrchestrator:
         store.write(handoff)
         return handoff
 
+    def _record_variant(self, handoff: HandoffDocument, run_dir: Path) -> None:
+        if not handoff.channel or not handoff.research or not handoff.script or not handoff.production:
+            return
+        from faceless_pipeline.improvement.application.record_variant import RecordVariant, build_variant
+
+        script_payload = json.loads(
+            Path(handoff.script.scripts[handoff.platforms[0]]).read_text(encoding="utf-8")
+        )
+        beats = script_payload.get("beats") or []
+        style = self.catalog.style(handoff.style)
+        score = None
+        if handoff.evaluation:
+            checks = json.loads(Path(handoff.evaluation.report_path).read_text(encoding="utf-8")).get("checks") or []
+            if checks:
+                score = sum(float(item.get("score") or 0.0) for item in checks) / len(checks)
+        video_id = ""
+        if handoff.publish:
+            receipts = json.loads(Path(handoff.publish.receipts_path).read_text(encoding="utf-8"))
+            video_id = str((receipts[0] or {}).get("remote_id") or "") if receipts else ""
+        record = build_variant(
+            run_id=handoff.run_id,
+            channel=handoff.channel,
+            video_id=video_id,
+            topic=handoff.research.selected_title,
+            hook_line=str((beats[0] or {}).get("text") or "") if beats else "",
+            length_sec=float(handoff.production.cuts[handoff.platforms[0]].duration_sec),
+            style_id=handoff.style,
+            cut_pace_sec=float(style.pacing.clip_min_sec),
+            type_size=int(style.type.setup_size),
+            palette=str(handoff.palette.get("accent") or ""),
+            voice=handoff.voice,
+            music=str(style.music.library_track or ""),
+            title=str(script_payload.get("title") or ""),
+            eval_score=score,
+        )
+        improvement = self.catalog.improvement
+        channel_cfg = {
+            **(improvement.get("defaults") or {}),
+            **((improvement.get("channels") or {}).get(handoff.channel) or {}),
+        }
+        RecordVariant().execute(
+            record=record,
+            channel_dir=self.root / self.catalog.pipeline.paths.runs / "improvement" / handoff.channel,
+            max_levers=int(channel_cfg.get("max_levers_per_experiment") or 2),
+        )
+
     def _art_direction(self, style_id: str) -> str:
         style = self.catalog.style(style_id)
         prompts = " ".join(
@@ -710,6 +756,7 @@ class PipelineOrchestrator:
         ledger_path = run_dir / "analytics" / "run.json"
         self.services.record_run.execute(handoff, ledger_path)
         handoff.analytics = AnalyticsHandoff(ledger_path=str(ledger_path))
+        self._record_variant(handoff, run_dir)
         if handoff.research and handoff.script:
             script_payload = json.loads(
                 Path(next(iter(handoff.script.scripts.values()))).read_text(encoding="utf-8")

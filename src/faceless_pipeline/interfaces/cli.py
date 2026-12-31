@@ -55,6 +55,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Pull post-publish analytics for videos already in run history",
     )
+    parser.add_argument(
+        "--improvement-report",
+        action="store_true",
+        help="Write the weekly per-channel improvement report",
+    )
     parser.add_argument("--root", default=".", help="Repository root")
     return parser
 
@@ -82,6 +87,11 @@ def main(argv: list[str] | None = None) -> int:
             feedback_path=root / catalog.pipeline.paths.runs / "evaluation" / "feedback.json",
         )
         print(f"evaluated {len(publications)} published videos")
+        _review_channels(root, catalog)
+        return 0
+    if args.improvement_report:
+        _review_channels(root, catalog)
+        print("wrote improvement reports")
         return 0
     channel = catalog.channel(args.channel) if args.channel else None
     if channel is None and args.niche:
@@ -136,6 +146,27 @@ def main(argv: list[str] | None = None) -> int:
             f"dry_run={document.dry_run} video={video}"
         )
     return 0
+
+
+def _review_channels(root: Path, catalog) -> None:
+    import json
+
+    from faceless_pipeline.improvement.application.review_channel import ReviewChannel
+
+    runs = root / catalog.pipeline.paths.runs
+    metrics_path = runs / "evaluation" / "post_publish.jsonl"
+    metrics = []
+    if metrics_path.exists():
+        metrics = [json.loads(line) for line in metrics_path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    for channel in catalog.channels.values():
+        channel_dir = runs / "improvement" / channel.channel_id
+        if not channel_dir.exists():
+            continue
+        config = {
+            **(catalog.improvement.get("defaults") or {}),
+            **((catalog.improvement.get("channels") or {}).get(channel.channel_id) or {}),
+        }
+        ReviewChannel().execute(channel=channel.channel_id, channel_dir=channel_dir, metrics=metrics, config=config)
 
 
 def _published_videos(runs_dir: Path) -> list[dict]:
