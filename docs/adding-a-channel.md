@@ -13,7 +13,9 @@ Edit `configs/channels.yaml` and add a block:
     handle: "@MyChannel"
     niche: curious_facts
     platforms: [youtube_shorts]
-    style: clean_modern
+    style: auto
+    style_variation: false
+    allowed_styles: []
     voice: narrator_calm
     cost_mode: library_first
     cost_cap_usd: 0.50
@@ -30,7 +32,13 @@ Edit `configs/channels.yaml` and add a block:
       fallback_unprefixed: false
 ```
 
-`niche`, `style`, and `voice` must already exist in their YAML files. Create those first if the channel needs a new niche or look.
+`niche` and `voice` must already exist. `style` is either a style id from `configs/styles.yaml` or `auto`.
+
+A locked style id keeps every video on that look. `auto` picks the style whose tags best fit the niche, then records that choice in `runs/style_locks.json` so later videos stay on the same look.
+
+To allow a different style on each video, set `style_variation: true` and list `allowed_styles`. Each video stays inside that list.
+
+Adding a style means adding a complete package to `configs/styles.yaml` plus any font or music assets. No pipeline code change is required. An unknown style id fails when configs load.
 
 ## 2. Choose a source strategy
 

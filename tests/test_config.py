@@ -9,7 +9,7 @@ def test_catalog_loads_example_niches_and_platform_specs(repo_root):
     assert "animal_behavior" in catalog.niches
     assert "geography" in catalog.niches
     assert catalog.niche("everyday_engineering").default_style == "labeled_diagram"
-    assert catalog.niche("object_origins").default_style == "cinematic_story"
+    assert catalog.niche("object_origins").default_style == "forged_story"
     assert catalog.niche("object_origins").script.mode == "reference_story"
     assert catalog.channel("forged_story").niche_id == "object_origins"
     assert catalog.channel("curious_desk").enabled is False
@@ -18,16 +18,20 @@ def test_catalog_loads_example_niches_and_platform_specs(repo_root):
     assert catalog.account("youtube_shorts").channel_name == "Forged Story"
     assert catalog.account("youtube_shorts").channel_handle == "@ForgedStory"
     assert "How It's Made" not in catalog.niche("object_origins").display_name
-    assert catalog.style("cinematic_story").edit_template == "cinematic"
-    assert catalog.style("cinematic_story").cost_cap_usd == 1.50
-    assert catalog.style("cinematic_story").higgsfield_upgrade is False
-    assert catalog.style("cinematic_story").visual_fallback_chain[1] == "grok_imagine"
-    assert catalog.style("cinematic_story").caption.font_name == "Inter"
-    assert catalog.style("cinematic_story").accent_color == "#C8102E"
-    assert catalog.style("cinematic_story").palette.accents["baseball"] == "#C8102E"
-    assert catalog.style("cinematic_story").finishing.grain is False
-    assert catalog.style("cinematic_story").pacing.ken_burns is False
-    assert catalog.style("cinematic_story").cost_cap_usd == 1.50
+    assert catalog.style("forged_story").edit_template == "cinematic"
+    assert catalog.style("cinematic_story").display_name == "Forged Story"
+    assert catalog.style("forged_story").cost_cap_usd == 1.50
+    assert catalog.style("forged_story").higgsfield_upgrade is False
+    assert catalog.style("forged_story").visual_fallback_chain[1] == "grok_imagine"
+    assert catalog.style("forged_story").caption.font_name == "Inter"
+    assert catalog.style("forged_story").accent_color == "#C8102E"
+    assert catalog.style("forged_story").palette.accents["baseball"] == "#C8102E"
+    assert catalog.style("forged_story").finishing.grain is False
+    assert catalog.style("forged_story").pacing.ken_burns is False
+    assert catalog.style("forged_story").layouts[0] == "hero_circle"
+    assert catalog.style("forged_story").type.setup_file == "Inter-ExtraBold.ttf"
+    assert catalog.channel("forged_story").style == "forged_story"
+    assert catalog.channel("curious_desk").style == "auto"
     assert (repo_root / "assets" / "fonts" / "GreatVibes-Regular.ttf").exists()
     assert (repo_root / "assets" / "fonts" / "Inter-Regular.ttf").exists()
     assert catalog.pipeline.providers.visuals.max_usd_per_video == 1.50

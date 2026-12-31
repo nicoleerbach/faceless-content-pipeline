@@ -1,9 +1,12 @@
-# Forged Story style guide
+# Style library
 
-Public channel: **Forged Story** (`@ForgedStory`).
+Styles are named packages in `configs/styles.yaml`. A channel picks one style id, or `auto`. The Forged Story look is the `forged_story` package. `cinematic_story` remains an alias for that package.
 
-This guide is the source of truth for the `cinematic_story` motion-graphics
-template. Config lives in `configs/styles.yaml`. Fonts live in `assets/fonts/`.
+Each package carries palette rules, fonts, layout library, motion and cut pacing, caption treatment, SFX and music, and visual generation prompts. Adding a style is config plus assets only.
+
+Public channel for this package: **Forged Story** (`@ForgedStory`).
+
+This guide describes the `forged_story` motion-graphics package. Fonts live in `assets/fonts/`.
 
 The look is a locked three-color motion-graphics system: flat fields, huge
 type, grayscale context, and one glossy hero object.
@@ -45,7 +48,7 @@ Curated accents:
 
 ## Layout library
 
-No two consecutive beats share a layout. The scene planner picks from:
+The layout list lives on the style package. No two consecutive beats share a layout. The `forged_story` planner picks from:
 
 - `hero_circle`: hero object centered on a circle
 - `drop_through`: object dropping through the frame with motion blur
