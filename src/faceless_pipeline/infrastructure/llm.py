@@ -1,0 +1,256 @@
+from __future__ import annotations
+
+import json
+import os
+from typing import Any
+
+import httpx
+
+from faceless_pipeline.research.application.acl import slugify
+from faceless_pipeline.research.domain.model import RankedTopic, TopicCandidate, TopicScore
+from faceless_pipeline.scripting.domain.model import PlatformScript, ScriptBeat, WordBudget
+from faceless_pipeline.shared_kernel.identity import PlatformId, TopicId
+from faceless_pipeline.shared_kernel.media import Duration
+
+
+class MockTopicEvaluator:
+    def evaluate(
+        self,
+        *,
+        niche_id: str,
+        candidates: list[TopicCandidate],
+        forbidden_topics: list[str],
+        platforms: list[str],
+    ) -> list[RankedTopic]:
+        ranked: list[RankedTopic] = []
+        forbidden = {item.lower() for item in forbidden_topics}
+        for index, candidate in enumerate(candidates):
+            haystack = f"{candidate.title} {candidate.hook}".lower()
+            safety_ok = not any(term in haystack for term in forbidden)
+            novelty = max(0.4, 0.9 - index * 0.05)
+            score = TopicScore(novelty=novelty, niche_fit=0.85, hook_strength=0.8, safety=1.0 if safety_ok else 0.0)
+            ranked.append(
+                RankedTopic(
+                    candidate=candidate,
+                    score=score,
+                    overall=score.weighted(
+                        {"novelty": 0.35, "niche_fit": 0.35, "hook_strength": 0.20, "safety": 0.10}
+                    ),
+                    rationale=f"Dry-run ranking for {niche_id} on {', '.join(platforms)}.",
+                    safety_ok=safety_ok,
+                )
+            )
+        return ranked
+
+
+class MockScriptComposer:
+    def compose(
+        self,
+        *,
+        niche_id: str,
+        tone: str,
+        cta: str,
+        topic_title: str,
+        topic_hook: str,
+        keywords: list[str],
+        platform_id: str,
+        target_length_sec: float,
+        max_length_sec: float,
+        monetization_notes: str,
+        content_notes: str,
+        word_budget: WordBudget,
+        prompt_template: str,
+    ) -> PlatformScript:
+        query = keywords[0] if keywords else topic_title
+        beats = [
+            ScriptBeat(role="hook", text=topic_hook, visual_query=query),
+            ScriptBeat(
+                role="body",
+                text=f"{topic_title}. Here is the short version, told in plain language.",
+                visual_query=f"{query} close-up",
+            ),
+            ScriptBeat(role="cta", text=cta, visual_query="person thinking"),
+        ]
+        return PlatformScript(
+            platform_id=PlatformId(platform_id),
+            topic_id=TopicId(slugify(topic_title)),
+            title=topic_title[:90],
+            hook=topic_hook,
+            beats=beats,
+            cta=cta,
+            description=f"{topic_hook} {cta}",
+            hashtags=["facts", "shorts"],
+            target_duration=Duration(target_length_sec),
+        )
+
+
+class OpenAICompatibleClient:
+    def __init__(self, api_key: str, base_url: str, model: str) -> None:
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+
+    def complete_json(self, prompt: str) -> dict[str, Any]:
+        response = httpx.post(
+            f"{self.base_url}/chat/completions",
+            headers={"Authorization": f"Bearer {self.api_key}"},
+            json={
+                "model": self.model,
+                "temperature": 0.4,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": "Return valid JSON only."},
+                    {"role": "user", "content": prompt},
+                ],
+            },
+            timeout=60.0,
+        )
+        response.raise_for_status()
+        content = response.json()["choices"][0]["message"]["content"]
+        return json.loads(content)
+
+
+class LlmTopicEvaluator:
+    def __init__(self, client: OpenAICompatibleClient, prompt_template: str, niche_meta: dict[str, str]) -> None:
+        self.client = client
+        self.prompt_template = prompt_template
+        self.niche_meta = niche_meta
+
+    def evaluate(
+        self,
+        *,
+        niche_id: str,
+        candidates: list[TopicCandidate],
+        forbidden_topics: list[str],
+        platforms: list[str],
+    ) -> list[RankedTopic]:
+        payload = [
+            {
+                "id": candidate.topic_id.value,
+                "title": candidate.title,
+                "hook": candidate.hook,
+                "keywords": list(candidate.keywords),
+                "source": candidate.source,
+            }
+            for candidate in candidates
+        ]
+        prompt = (
+            self.prompt_template.replace("{{niche_name}}", self.niche_meta.get("name", niche_id))
+            .replace("{{niche_description}}", self.niche_meta.get("description", ""))
+            .replace("{{keywords}}", self.niche_meta.get("keywords", ""))
+            .replace("{{forbidden_topics}}", ", ".join(forbidden_topics))
+            .replace("{{platforms}}", ", ".join(platforms))
+            .replace("{{candidates_json}}", json.dumps(payload))
+        )
+        data = self.client.complete_json(prompt)
+        by_id = {candidate.topic_id.value: candidate for candidate in candidates}
+        ranked: list[RankedTopic] = []
+        for item in data.get("topics", []):
+            topic_id = str(item.get("id") or slugify(item.get("title", "topic")))
+            candidate = by_id.get(topic_id) or TopicCandidate(
+                topic_id=TopicId(topic_id),
+                title=item["title"],
+                hook=item["hook"],
+                keywords=tuple(item.get("keywords") or []),
+                source="llm",
+            )
+            overall = float(item.get("score", 0.5))
+            score = TopicScore(novelty=overall, niche_fit=overall, hook_strength=overall, safety=1.0)
+            ranked.append(
+                RankedTopic(
+                    candidate=candidate,
+                    score=score,
+                    overall=overall,
+                    rationale=str(item.get("rationale", "")),
+                    safety_ok=bool(item.get("safety_ok", True)),
+                )
+            )
+        return ranked or MockTopicEvaluator().evaluate(
+            niche_id=niche_id,
+            candidates=candidates,
+            forbidden_topics=forbidden_topics,
+            platforms=platforms,
+        )
+
+
+class LlmScriptComposer:
+    def __init__(self, client: OpenAICompatibleClient) -> None:
+        self.client = client
+
+    def compose(
+        self,
+        *,
+        niche_id: str,
+        tone: str,
+        cta: str,
+        topic_title: str,
+        topic_hook: str,
+        keywords: list[str],
+        platform_id: str,
+        target_length_sec: float,
+        max_length_sec: float,
+        monetization_notes: str,
+        content_notes: str,
+        word_budget: WordBudget,
+        prompt_template: str,
+    ) -> PlatformScript:
+        prompt = (
+            prompt_template.replace("{{niche_name}}", niche_id)
+            .replace("{{tone}}", tone)
+            .replace("{{topic_title}}", topic_title)
+            .replace("{{topic_hook}}", topic_hook)
+            .replace("{{keywords}}", ", ".join(keywords))
+            .replace("{{platform}}", platform_id)
+            .replace("{{target_length_sec}}", str(target_length_sec))
+            .replace("{{max_length_sec}}", str(max_length_sec))
+            .replace("{{cta}}", cta)
+            .replace("{{monetization_notes}}", monetization_notes)
+            .replace("{{content_notes}}", content_notes)
+        )
+        data = self.client.complete_json(prompt)
+        beats = [
+            ScriptBeat(
+                role=beat.get("role", "body"),
+                text=beat["text"],
+                visual_query=beat.get("visual_query") or topic_title,
+            )
+            for beat in data.get("beats", [])
+        ]
+        if not beats:
+            return MockScriptComposer().compose(
+                niche_id=niche_id,
+                tone=tone,
+                cta=cta,
+                topic_title=topic_title,
+                topic_hook=topic_hook,
+                keywords=keywords,
+                platform_id=platform_id,
+                target_length_sec=target_length_sec,
+                max_length_sec=max_length_sec,
+                monetization_notes=monetization_notes,
+                content_notes=content_notes,
+                word_budget=word_budget,
+                prompt_template=prompt_template,
+            )
+        return PlatformScript(
+            platform_id=PlatformId(platform_id),
+            topic_id=TopicId(slugify(topic_title)),
+            title=str(data.get("title") or topic_title),
+            hook=str(data.get("hook") or topic_hook),
+            beats=beats,
+            cta=str(data.get("cta") or cta),
+            description=str(data.get("description") or topic_hook),
+            hashtags=list(data.get("hashtags") or []),
+            target_duration=Duration(target_length_sec),
+        )
+
+
+def llm_client_from_env(default_base_url: str, default_model: str) -> OpenAICompatibleClient | None:
+    api_key = os.getenv("LLM_API_KEY", "").strip()
+    if not api_key:
+        return None
+    return OpenAICompatibleClient(
+        api_key=api_key,
+        base_url=os.getenv("LLM_BASE_URL", default_base_url),
+        model=os.getenv("LLM_MODEL", default_model),
+    )
