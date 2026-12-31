@@ -132,8 +132,8 @@ styles:
     type:
       setup_font: Inter
       impact_font: Great Vibes
-      setup_size: 118
-      impact_size: 248
+      setup_size: 156
+      impact_size: 360
     sfx:
       enabled: true
       library_index: library/sfx/index.json

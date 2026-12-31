@@ -1,4 +1,4 @@
-"""Forged Story motion-graphics renderer: flat fields, grayscale context, glossy hero, huge type."""
+"""Forged Story motion-graphics renderer: layout library, huge type, varied placeholders."""
 
 from __future__ import annotations
 
@@ -10,6 +10,9 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from faceless_pipeline.infrastructure.brand_frames import fonts_dir
 from faceless_pipeline.shared_kernel.media import FrameSize
 from faceless_pipeline.shared_kernel.palette import PaletteLock
+
+SAFE_TOP = 190
+SAFE_BOTTOM = 420
 
 
 def render_motion_picture(
@@ -50,15 +53,14 @@ def render_motion_picture(
     assert process.stdin is not None
     events: list[tuple[float, str]] = []
     font_root = fonts_dir(fonts)
-    hero_cache: dict[str, Image.Image] = {}
     context_cache: dict[str, Image.Image] = {}
+    last_image: Image.Image | None = None
     try:
         written = 0
         for index, scene in enumerate(scenes):
             start_frame = written
             end_frame = total_frames if index == len(scenes) - 1 else min(total_frames, start_frame + scene_frames)
             events.append((start_frame / fps, "whoosh"))
-            hero = _hero_image(scene, palette, hero_cache)
             context = _context_image(scene, frame, context_cache)
             for frame_index in range(start_frame, end_frame):
                 local = frame_index - start_frame
@@ -66,22 +68,18 @@ def render_motion_picture(
                     scene=scene,
                     palette=palette,
                     frame=frame,
-                    hero=hero,
                     context=context,
                     local_frame=local,
                     scene_frames=max(end_frame - start_frame, 1),
                     font_root=font_root,
-                    time_sec=frame_index / fps,
-                    alignment=alignment or [],
+                    beat_index=index,
                 )
                 if local == 0:
                     events.extend((frame_index / fps, kind) for kind in pop_events)
                 process.stdin.write(image.tobytes())
+                last_image = image
                 written += 1
-        if written == 0:
-            blank = Image.new("RGB", (frame.width, frame.height), palette.white)
-        else:
-            blank = image
+        blank = last_image or Image.new("RGB", (frame.width, frame.height), palette.white)
         while written < total_frames:
             process.stdin.write(blank.tobytes())
             written += 1
@@ -96,8 +94,8 @@ def render_motion_picture(
     return events
 
 
-def paint_hero_cutout(path: Path, hero_object: str, palette: PaletteLock) -> None:
-    image = _draw_hero(hero_object, palette)
+def paint_hero_cutout(path: Path, hero_object: str, palette: PaletteLock, variant: str = "hero") -> None:
+    image = _draw_hero(hero_object, palette, variant=variant)
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path)
 
@@ -128,45 +126,76 @@ def _draw_frame(
     scene: dict,
     palette: PaletteLock,
     frame: FrameSize,
-    hero: Image.Image,
     context: Image.Image,
     local_frame: int,
     scene_frames: int,
     font_root: Path,
-    time_sec: float,
-    alignment: list[dict],
+    beat_index: int,
 ) -> tuple[Image.Image, list[str]]:
-    background = palette.fill(str(scene.get("background") or "white"))
-    image = Image.new("RGB", (frame.width, frame.height), background)
-    if scene.get("graphic") != "grid":
-        context_layer = context.copy()
-        image.paste(context_layer, (0, 420), context_layer)
-    graphic = str(scene.get("graphic") or "none")
-    events: list[str] = []
-    if graphic == "circle":
-        _draw_circle(image, palette, str(scene.get("background") or "white"))
-        events.append("click")
-    if graphic == "grid":
+    layout = str(scene.get("layout") or "context_hero")
+    background_name = str(scene.get("background") or "white")
+    if layout == "text_card":
+        background_name = "accent"
+    image = Image.new("RGB", (frame.width, frame.height), palette.fill(background_name))
+    events: list[str] = ["click"]
+    hero = _draw_hero(
+        str(scene.get("hero_object") or "object"),
+        palette,
+        variant=_variant_for_layout(layout, beat_index),
+    )
+    if layout == "text_card":
+        pass
+    elif layout == "grid":
         _draw_grid(image, hero, local_frame)
-        events.append("click")
-    if graphic == "counter":
+    elif layout == "counter":
         _draw_counter(image, scene, palette, local_frame, scene_frames, font_root)
-        events.append("click")
-    if graphic not in {"grid", "counter"}:
-        _paste_hero(image, hero, scene, local_frame, scene_frames)
+    elif layout == "exploded":
+        _draw_exploded(image, scene, palette, local_frame)
+        events.append("thud")
+    elif layout == "split":
+        _draw_split(image, hero, context, palette)
+    elif layout == "closeup":
+        _paste_closeup(image, hero)
+    elif layout == "drop_through":
+        _paste_drop_through(image, hero, local_frame)
+        if local_frame == 6:
+            events.append("thud")
+    elif layout == "hero_circle":
+        _draw_circle(image, palette, background_name)
+        _paste_hero(image, hero, "pop", local_frame, rest_y=1080)
+    else:
+        context_layer = context.copy()
+        image.paste(context_layer, (0, 520), context_layer)
+        _paste_hero(image, _scaled(hero, 0.86), str(scene.get("motion") or "pop"), local_frame, rest_y=1040)
         if str(scene.get("motion") or "pop") in {"drop", "rise", "slide"} and local_frame == 4:
             events.append("thud")
-    _draw_type(image, scene, palette, font_root, time_sec, alignment, local_frame)
-    events.append("click")
+    _draw_type(image, scene, palette, font_root, layout)
     return image, events
 
 
-def _paste_hero(image: Image.Image, hero: Image.Image, scene: dict, local_frame: int, scene_frames: int) -> None:
-    motion = str(scene.get("motion") or "pop")
+def _variant_for_layout(layout: str, beat_index: int) -> str:
+    variants = {
+        "closeup": "closeup",
+        "exploded": "parts",
+        "split": "materials",
+        "grid": "hero",
+        "drop_through": "angle",
+        "hero_circle": "hero",
+        "context_hero": "hero" if beat_index % 2 == 0 else "angle",
+    }
+    return variants.get(layout, "hero")
+
+
+def _paste_hero(
+    image: Image.Image,
+    hero: Image.Image,
+    motion: str,
+    local_frame: int,
+    rest_y: int,
+) -> None:
     progress = min(1.0, local_frame / 8) if motion != "pop" else 1.0
     eased = 1 - (1 - progress) ** 3
     rest_x = (image.width - hero.width) // 2
-    rest_y = 1040
     x, y = rest_x, rest_y
     if motion == "drop":
         y = int(-hero.height + (rest_y + hero.height) * eased)
@@ -175,18 +204,45 @@ def _paste_hero(image: Image.Image, hero: Image.Image, scene: dict, local_frame:
     elif motion == "slide":
         x = int(-hero.width + (rest_x + hero.width) * eased)
     if motion != "pop" and progress < 1:
-        blur = hero.copy()
-        for trail in range(1, 4):
-            ghost = blur.copy()
-            ghost.putalpha(ghost.getchannel("A").point(lambda value, t=trail: int(value * (0.28 / t))))
-            image.paste(ghost, (x, y - trail * 18 if motion == "drop" else y), ghost)
+        _paste_blur_trail(image, hero, x, y, motion)
     image.paste(hero, (x, y), hero)
+
+
+def _paste_drop_through(image: Image.Image, hero: Image.Image, local_frame: int) -> None:
+    progress = min(1.0, local_frame / 16)
+    eased = 1 - (1 - progress) ** 3
+    x = (image.width - hero.width) // 2
+    rest_y = 1080
+    y = int(-hero.height + (rest_y + hero.height) * eased)
+    if progress < 1:
+        _paste_blur_trail(image, hero, x, y, "drop")
+    image.paste(hero, (x, y), hero)
+
+
+def _paste_closeup(image: Image.Image, hero: Image.Image) -> None:
+    crop = hero.resize((980, 980))
+    left = (crop.width - image.width) // 2
+    top = 180
+    cropped = crop.crop((max(left, 0), top, max(left, 0) + image.width, top + 1100))
+    canvas = Image.new("RGBA", image.size, (0, 0, 0, 0))
+    canvas.paste(cropped, (0, 620), cropped)
+    image.paste(Image.alpha_composite(image.convert("RGBA"), canvas).convert("RGB"))
+
+
+def _paste_blur_trail(image: Image.Image, hero: Image.Image, x: int, y: int, motion: str) -> None:
+    for trail in range(1, 5):
+        ghost = hero.copy()
+        ghost.putalpha(ghost.getchannel("A").point(lambda value, t=trail: int(value * (0.30 / t))))
+        offset = trail * 28
+        gx = x - offset if motion == "slide" else x
+        gy = y - offset if motion == "drop" else y + offset if motion == "rise" else y
+        image.paste(ghost, (gx, gy), ghost)
 
 
 def _draw_circle(image: Image.Image, palette: PaletteLock, background: str) -> None:
     overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
-    cx, cy, radius = image.width // 2, 1300, 390
+    cx, cy, radius = image.width // 2, 1360, 400
     fill = palette.white if background == "accent" else palette.accent
     draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=_rgba(fill, 255))
     image.paste(Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB"))
@@ -197,10 +253,10 @@ def _draw_grid(image: Image.Image, hero: Image.Image, local_frame: int) -> None:
     cols, rows = 5, 6
     visible = min(cols * rows, 5 + local_frame // 2)
     start_x = (image.width - cols * 190) // 2
-    start_y = 680
+    start_y = 760
     for index in range(visible):
         col, row = index % cols, index // cols
-        image.paste(thumb, (start_x + col * 190, start_y + row * 180), thumb)
+        image.paste(thumb, (start_x + col * 190, start_y + row * 170), thumb)
 
 
 def _draw_counter(
@@ -215,9 +271,33 @@ def _draw_counter(
     progress = min(1.0, local_frame / max(scene_frames * 0.7, 1))
     value = int(target * progress)
     draw = ImageDraw.Draw(image)
-    font = _font(font_root / "Inter-SemiBold.ttf", 220)
+    font = _font(font_root / "Inter-ExtraBold.ttf", 280)
     fill = palette.white if scene.get("background") != "white" else palette.black
-    draw.text((image.width // 2, 1240), str(value), font=font, fill=fill, anchor="mm")
+    draw.text((image.width // 2, 1280), str(value), font=font, fill=fill, anchor="mm")
+
+
+def _draw_exploded(image: Image.Image, scene: dict, palette: PaletteLock, local_frame: int) -> None:
+    parts = _draw_parts(str(scene.get("hero_object") or "object"), palette)
+    spread = min(1.0, local_frame / 10)
+    centers = [(220, 1240), (540, 1080), (860, 1240)]
+    for part, (cx, cy) in zip(parts, centers, strict=True):
+        y = int(cy + (1 - spread) * 80)
+        image.paste(part, (cx - part.width // 2, y - part.height // 2), part)
+
+
+def _draw_split(image: Image.Image, hero: Image.Image, context: Image.Image, palette: PaletteLock) -> None:
+    top = 820
+    left = Image.new("RGB", (image.width // 2, image.height - top), palette.white)
+    right = Image.new("RGB", (image.width - image.width // 2, image.height - top), palette.black)
+    context_layer = context.resize((image.width, image.height))
+    left_crop = context_layer.crop((0, top, left.width, image.height))
+    left.paste(left_crop, (0, 0), left_crop)
+    small = _scaled(hero, 0.62)
+    right.paste(small, ((right.width - small.width) // 2, 180), small)
+    image.paste(left, (0, top))
+    image.paste(right, (left.width, top))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((left.width - 6, top, left.width + 6, image.height), fill=palette.accent)
 
 
 def _draw_type(
@@ -225,55 +305,69 @@ def _draw_type(
     scene: dict,
     palette: PaletteLock,
     font_root: Path,
-    time_sec: float,
-    alignment: list[dict],
-    local_frame: int,
+    layout: str,
 ) -> None:
     words = str(scene.get("text") or "").split()
     if not words:
         return
-    visible = _visible_word_count(words, time_sec, alignment, local_frame)
-    shown = words[:visible]
-    if not shown:
-        return
-    impact = str(scene.get("impact_word") or shown[-1]).strip(".").lower()
-    setup_font = _font(font_root / "Inter-SemiBold.ttf", 118)
-    impact_font = _font(font_root / "GreatVibes-Regular.ttf", 248)
-    background = str(scene.get("background") or "white")
+    impact = str(scene.get("impact_word") or words[-1]).strip(".").lower()
+    background = "accent" if layout == "text_card" else str(scene.get("background") or "white")
     setup_fill = palette.black if background == "white" else palette.white
     impact_fill = palette.accent if background != "accent" else palette.white
     draw = ImageDraw.Draw(image)
-    setup_words = [word for word in shown if word.strip(".").lower() != impact]
-    impact_shown = any(word.strip(".").lower() == impact for word in shown)
-    y = 260
-    if setup_words:
-        for line in _wrap_setup(" ".join(setup_words), setup_font, image.width - 120):
-            draw.text((image.width // 2, y), line, font=setup_font, fill=setup_fill, anchor="mm")
-            y += 130
-        y += 40
-    if impact_shown:
-        draw.text((image.width // 2, y), impact, font=impact_font, fill=impact_fill, anchor="mm")
+    setup_words = [word for word in words if word.strip(".").lower() != impact]
+    max_width = image.width - 160
+    lines = _fit_lines(setup_words, font_root / "Inter-ExtraBold.ttf", 156, max_width)
+    y = 430 if layout == "text_card" else SAFE_TOP + 78
+    for line, font in lines:
+        draw.text((image.width // 2, y), line, font=font, fill=setup_fill, anchor="mm")
+        y += 142
+    impact_font = _fit_font(font_root / "GreatVibes-Regular.ttf", impact, 360, max_width)
+    impact_y = y + 36
+    if layout not in {"text_card", "counter", "grid"}:
+        impact_y = min(impact_y + 24, 980)
+    max_impact = image.height - SAFE_BOTTOM - 20
+    impact_y = min(max(impact_y, SAFE_TOP + 240), max_impact)
+    draw.text((image.width // 2, impact_y), impact, font=impact_font, fill=impact_fill, anchor="mm")
 
 
-def _visible_word_count(words: list[str], time_sec: float, alignment: list[dict], local_frame: int) -> int:
-    if alignment:
-        spoken = [item for item in alignment if item["start"] <= time_sec + 0.02]
-        # Count how many of this beat's words have been spoken by matching order locally.
-        return min(len(words), max(1, local_frame // 8 + 1, min(len(spoken), len(words))))
-    return min(len(words), local_frame // 8 + 1)
+def _fit_lines(
+    words: list[str],
+    font_path: Path,
+    size: int,
+    max_width: int,
+) -> list[tuple[str, ImageFont.ImageFont]]:
+    if not words:
+        return []
+    lines: list[tuple[str, ImageFont.ImageFont]] = []
+    cursor = 0
+    while cursor < len(words):
+        taken = min(3, len(words) - cursor)
+        while taken > 1:
+            candidate = " ".join(words[cursor : cursor + taken])
+            font = _font(font_path, size)
+            if _text_width(candidate, font) <= max_width:
+                break
+            taken -= 1
+        candidate = " ".join(words[cursor : cursor + taken])
+        font = _fit_font(font_path, candidate, size, max_width)
+        lines.append((candidate, font))
+        cursor += taken
+    return lines
 
 
-def _hero_image(scene: dict, palette: PaletteLock, cache: dict[str, Image.Image]) -> Image.Image:
-    key = str(scene.get("hero_path") or scene.get("hero_object") or "object")
-    if key in cache:
-        return cache[key]
-    path = scene.get("hero_path")
-    if path and Path(path).exists() and scene.get("hero_source") in {"grok_imagine", "higgsfield"}:
-        image = Image.open(path).convert("RGBA")
-    else:
-        image = _draw_hero(str(scene.get("hero_object") or "object"), palette)
-    cache[key] = image
-    return image
+def _fit_font(font_path: Path, text: str, size: int, max_width: int) -> ImageFont.ImageFont:
+    current = size
+    font = _font(font_path, current)
+    while current > 72 and _text_width(text, font) > max_width:
+        current -= 8
+        font = _font(font_path, current)
+    return font
+
+
+def _text_width(text: str, font: ImageFont.ImageFont) -> float:
+    dummy = ImageDraw.Draw(Image.new("RGB", (8, 8)))
+    return float(dummy.textlength(text, font=font))
 
 
 def _context_image(scene: dict, frame: FrameSize, cache: dict[str, Image.Image]) -> Image.Image:
@@ -289,34 +383,66 @@ def _context_image(scene: dict, frame: FrameSize, cache: dict[str, Image.Image])
     return image
 
 
-def _draw_hero(hero_object: str, palette: PaletteLock) -> Image.Image:
+def _draw_hero(hero_object: str, palette: PaletteLock, variant: str = "hero") -> Image.Image:
     image = Image.new("RGBA", (640, 640), (0, 0, 0, 0))
     draw = ImageDraw.Draw(image)
     name = hero_object.lower()
+    if variant == "parts":
+        return _draw_parts(hero_object, palette)[0]
     if "pencil" in name:
         draw.rounded_rectangle((286, 50, 354, 590), radius=14, fill=(232, 196, 92, 255))
         draw.polygon([(286, 50), (354, 50), (320, 10)], fill=(232, 214, 180, 255))
         draw.rectangle((286, 530, 354, 590), fill=_rgba(palette.accent, 255))
-        return image
-    if "guitar" in name or "string" in name:
+    elif "guitar" in name or "string" in name:
         draw.rounded_rectangle((304, 24, 336, 616), radius=12, fill=(206, 206, 206, 255))
         draw.line((320, 24, 320, 616), fill=_rgba(palette.accent, 255), width=5)
-        return image
-    if "soda" in name or "can" in name:
+    elif "soda" in name or "can" in name:
         draw.rounded_rectangle((170, 70, 470, 590), radius=48, fill=(214, 218, 224, 255))
         draw.rectangle((170, 250, 470, 400), fill=_rgba(palette.accent, 255))
         draw.ellipse((170, 42, 470, 118), fill=(236, 238, 242, 255))
-        draw.ellipse((210, 58, 300, 96), fill=(255, 255, 255, 80))
-        return image
-    draw.ellipse((40, 40, 600, 600), fill=(246, 246, 242, 255))
-    draw.ellipse((130, 100, 280, 230), fill=(255, 255, 255, 255))
-    stitch = _rgba(palette.accent, 255)
-    draw.arc((110, 80, 370, 560), 200, 340, fill=stitch, width=10)
-    draw.arc((270, 80, 530, 560), 200, 340, fill=stitch, width=10)
-    for y in range(150, 520, 32):
-        draw.line((188, y, 210, y + 12), fill=stitch, width=5)
-        draw.line((430, y, 452, y + 12), fill=stitch, width=5)
-    return image.filter(ImageFilter.SMOOTH)
+    else:
+        draw.ellipse((40, 40, 600, 600), fill=(246, 246, 242, 255))
+        draw.ellipse((130, 100, 280, 230), fill=(255, 255, 255, 255))
+        stitch = _rgba(palette.accent, 255)
+        draw.arc((110, 80, 370, 560), 200, 340, fill=stitch, width=10)
+        draw.arc((270, 80, 530, 560), 200, 340, fill=stitch, width=10)
+        for y in range(150, 520, 32):
+            draw.line((188, y, 210, y + 12), fill=stitch, width=5)
+            draw.line((430, y, 452, y + 12), fill=stitch, width=5)
+    image = image.filter(ImageFilter.SMOOTH)
+    if variant == "angle":
+        image = image.rotate(18, expand=True, resample=Image.Resampling.BICUBIC)
+    if variant == "closeup":
+        image = image.resize((980, 980))
+    if variant == "materials":
+        image = _scaled(image, 0.8)
+    return image
+
+
+def _draw_parts(hero_object: str, palette: PaletteLock) -> list[Image.Image]:
+    parts = []
+    specs = [
+        ((220, 220), (210, 168, 120, 255), "ellipse"),
+        ((260, 180), (236, 228, 214, 255), "arc"),
+        ((240, 240), (236, 228, 214, 255), "cover"),
+    ]
+    if "pencil" in hero_object.lower():
+        specs = [
+            ((180, 180), (80, 80, 80, 255), "ellipse"),
+            ((220, 80), (232, 196, 92, 255), "cover"),
+            ((160, 160), _rgba(palette.accent, 255), "ellipse"),
+        ]
+    for size, color, kind in specs:
+        part = Image.new("RGBA", size, (0, 0, 0, 0))
+        draw = ImageDraw.Draw(part)
+        if kind == "ellipse":
+            draw.ellipse((8, 8, size[0] - 8, size[1] - 8), fill=color)
+        elif kind == "arc":
+            draw.arc((10, 10, size[0] - 10, size[1] - 10), 200, 340, fill=color, width=14)
+        else:
+            draw.rounded_rectangle((8, 8, size[0] - 8, size[1] - 8), radius=28, fill=color)
+        parts.append(part)
+    return parts
 
 
 def _draw_context(prompt: str, frame: FrameSize) -> Image.Image:
@@ -329,30 +455,24 @@ def _draw_context(prompt: str, frame: FrameSize) -> Image.Image:
         x = 160 + index * 110
         draw.ellipse((x, 300, x + 70, 370), outline=ink, width=3)
         draw.line((x + 35, 370, x + 35, 520), fill=ink, width=2)
-    draw.text((120, 40), prompt[:42], fill=(90, 90, 90, 90))
     return image
 
 
-def _wrap_setup(text: str, font: ImageFont.ImageFont, max_width: int) -> list[str]:
-    words = text.split()
-    if not words:
-        return []
-    dummy = ImageDraw.Draw(Image.new("RGB", (8, 8)))
-    lines = [words[0]]
-    for word in words[1:]:
-        trial = f"{lines[-1]} {word}"
-        if dummy.textlength(trial, font=font) <= max_width:
-            lines[-1] = trial
-        else:
-            lines.append(word)
-    return lines[:3]
+def _scaled(image: Image.Image, factor: float) -> Image.Image:
+    width = max(1, int(image.width * factor))
+    height = max(1, int(image.height * factor))
+    return image.resize((width, height))
 
 
 def _font(path: Path, size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     try:
         return ImageFont.truetype(str(path), size)
     except OSError:
-        return ImageFont.load_default()
+        fallback = path.with_name("Inter-SemiBold.ttf")
+        try:
+            return ImageFont.truetype(str(fallback), size)
+        except OSError:
+            return ImageFont.load_default()
 
 
 def _rgba(color: str, alpha: int) -> tuple[int, int, int, int]:

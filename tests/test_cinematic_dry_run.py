@@ -61,7 +61,10 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     assert any(clip["source"] == "cinematic_placeholder" for clip in pack["clips"])
     assert document.palette["accent_name"] == "baseball"
     assert pack["palette"]["accent"] == "#C8102E"
-    assert pack["scenes"][0]["graphic"] in {"none", "circle", "grid", "counter"}
+    layouts = [scene["layout"] for scene in pack["scenes"]]
+    assert all(left != right for left, right in zip(layouts, layouts[1:], strict=False))
+    assert all("First the" not in beat["text"] for beat in script["beats"])
+    assert pack["scenes"][0]["layout"]
 
 
 def _copy_runtime_tree(source: Path, destination: Path) -> None:

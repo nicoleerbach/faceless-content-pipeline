@@ -43,11 +43,19 @@ Curated accents:
 - Live runs generate the hero with Grok Imagine on a solid background, then
   cut it out. Dry-run draws a procedural glossy stand-in.
 
-## Graphics
+## Layout library
 
-- Solid accent circle behind a portrait or hero object
-- Grids or arrays of the object for "many" or "everyone"
-- Big number counters that tick up (years, counts, temperatures)
+No two consecutive beats share a layout. The scene planner picks from:
+
+- `hero_circle`: hero object centered on a circle
+- `drop_through`: object dropping through the frame with motion blur
+- `closeup`: extreme close-up crop of the object
+- `grid`: array of the object
+- `exploded`: parts or materials separated
+- `counter`: giant number that ticks up
+- `split`: before/after split screen
+- `context_hero`: grayscale context with the hero overlay
+- `text_card`: text-only accent card
 
 ## Motion
 
@@ -64,16 +72,18 @@ huge.
 
 | Role | Family | File |
 |---|---|---|
-| Setup words | Inter | `Inter-SemiBold.ttf` |
+| Setup words | Inter ExtraBold | `Inter-ExtraBold.ttf` |
 | Impact word | Great Vibes | `GreatVibes-Regular.ttf` |
 
-- Phrases are chunked and staggered to narration word timings
+- Headline type fills roughly 30 to 50 percent of the frame height
+- Setup lines hold 1 to 3 words, with tight leading
+- The script impact word is larger still and may overlap the object
 - One impact word per line, usually in the accent color
-- Dual-font contrast: clean sans for setup, elegant script for the hit
+- Dual-font contrast: heavy sans for setup, elegant script for the hit
 
-Safe area for Shorts UI: keep the type block below 180 px from the top and
-above 420 px from the bottom when the object occupies the lower half. Centered
-type cards may sit in the middle of a flat field.
+Safe area for Shorts UI: keep type below 180 px from the top. The impact word
+may sit over the object. Keep essential type above the bottom 420 px chrome
+when the layout allows.
 
 ## Sound
 
@@ -88,6 +98,7 @@ Each beat records:
 - background color (`accent`, `black`, or `white`)
 - hero object
 - grayscale context image prompt
+- layout from the library above
 - graphic element (`none`, `circle`, `grid`, `counter`)
 - text chunks with the impact word marked
 - motion verb (`drop`, `rise`, `slide`, `pop`)

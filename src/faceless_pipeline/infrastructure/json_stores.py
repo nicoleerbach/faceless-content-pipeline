@@ -128,6 +128,7 @@ class JsonPlatformScriptStore:
                     "motion": beat.motion,
                     "text_chunks": list(beat.text_chunks),
                     "counter_value": beat.counter_value,
+                    "layout": beat.layout,
                 }
                 for beat in script.beats
             ],
@@ -160,6 +161,7 @@ class JsonPlatformScriptStore:
                     motion=beat.get("motion") or "pop",
                     text_chunks=tuple(beat.get("text_chunks") or []),
                     counter_value=beat.get("counter_value"),
+                    layout=beat.get("layout") or "",
                 )
                 for beat in payload["beats"]
             ],

@@ -39,6 +39,7 @@ class ScriptBeat:
     motion: str = "pop"
     text_chunks: tuple[str, ...] = ()
     counter_value: int | None = None
+    layout: str = ""
 
     def __post_init__(self) -> None:
         allowed = {

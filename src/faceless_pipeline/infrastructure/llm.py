@@ -170,49 +170,25 @@ class MockMadeComposer:
         if not 3 <= len(opening.split()) <= 8:
             opening = "Watch this object take shape."
         lines = [
-            ("opening", opening, "white", "drop", "none", None, f"{query} botanical etching"),
-            (
-                "materials",
-                f"Raw {query} materials wait ready.",
-                "accent",
-                "slide",
-                "circle",
-                None,
-                f"{query} raw materials",
-            ),
-            (
-                "process",
-                f"First the {query} core forms.",
-                "black",
-                "pop",
-                "circle",
-                None,
-                f"{query} core factory etching",
-            ),
-            (
-                "process",
-                f"Then {query} layers lock tight.",
-                "white",
-                "rise",
-                "none",
-                None,
-                f"{query} yarn winding etching",
-            ),
-            ("process", f"The {query} shell is sealed.", "accent", "drop", "grid", None, f"{query} cover stitching"),
+            ("opening", opening, "white", "drop", "drop_through", None, f"{query} factory etching"),
+            ("materials", "Raw materials wait ready.", "accent", "slide", "exploded", None, f"{query} raw materials"),
+            ("process", "The inner core forms.", "black", "pop", "closeup", None, f"{query} core diagram"),
+            ("process", "Outer layers lock tight.", "white", "rise", "context_hero", None, f"{query} winding step"),
+            ("process", "The outer shell seals.", "accent", "drop", "split", None, f"{query} finishing step"),
             (
                 "surprise",
-                f"One {query} detail changes everything.",
+                "One hidden detail changes everything.",
                 "black",
                 "pop",
                 "counter",
                 108,
-                f"{query} stitch diagram",
+                f"{query} detail diagram",
             ),
-            ("in_use", f"Now the {query} meets use.", "white", "slide", "grid", None, f"{query} in play"),
-            ("loop", opening, "accent", "drop", "circle", None, f"{query} opening reprise"),
+            ("in_use", "The finished object meets use.", "white", "slide", "grid", None, f"{query} in use"),
+            ("loop", opening, "accent", "drop", "hero_circle", None, f"{query} opening reprise"),
         ]
         beats = []
-        for role, text, background, motion, graphic, counter, context in lines:
+        for role, text, background, motion, layout, counter, context in lines:
             clipped = text if 3 <= len(text.split()) <= 8 else " ".join(text.split()[:8])
             words = clipped.split()
             beats.append(
@@ -227,11 +203,12 @@ class MockMadeComposer:
                     background=background,
                     hero_object=query,
                     context_prompt=f"vintage grayscale etching of {context}",
-                    graphic=graphic,
+                    graphic="none",
                     impact_word=words[-1].strip("."),
                     motion=motion,
-                    text_chunks=(clipped,),
+                    text_chunks=tuple(_phrase_chunks(words)),
                     counter_value=counter,
+                    layout=layout,
                 )
             )
         return PlatformScript(
@@ -248,6 +225,10 @@ class MockMadeComposer:
             script_mode="cinematic_made",
             loop_line=opening,
         )
+
+
+def _phrase_chunks(words: list[str]) -> list[str]:
+    return [" ".join(words[index : index + 3]) for index in range(0, len(words), 3)]
 
 
 class MockCinematicComposer:
@@ -488,6 +469,7 @@ class LlmScriptComposer:
                 motion=str(beat.get("motion") or "pop"),
                 text_chunks=tuple(beat.get("text_chunks") or []),
                 counter_value=beat.get("counter_value"),
+                layout=str(beat.get("layout") or ""),
             )
             for beat in data.get("beats", [])
         ]

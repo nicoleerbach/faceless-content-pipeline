@@ -31,9 +31,10 @@ Return JSON only:
       "hero_object": "baseball",
       "context_prompt": "grayscale vintage factory etching of yarn winding",
       "graphic": "none",
+      "layout": "drop_through",
       "impact_word": "shape",
       "motion": "drop",
-      "text_chunks": ["Watch this", "shape"],
+      "text_chunks": ["Watch this", "take shape"],
       "counter_value": null
     }
   ],
@@ -53,10 +54,13 @@ Scene rules for every beat:
 - background is accent, black, or white, and hard-cuts between them
 - hero_object is the finished object or its key part
 - context_prompt asks for a grayscale historical, botanical, engineering, or factory image
+- layout is hero_circle, drop_through, closeup, grid, exploded, counter, split, context_hero, or text_card
+- no two consecutive beats share the same layout
 - graphic is none, circle, grid, or counter
-- text_chunks split the spoken line; impact_word is the one script word
+- text_chunks split the spoken line into complete 1 to 3 word phrases; impact_word is the one script word
 - motion is drop, rise, slide, or pop
 - Use a counter on the surprise beat when a number is sourced
+- Each spoken line is a complete phrase, not a fragment
 
 Rules:
 - One spoken line per shot. Each line is 3 to 8 words.

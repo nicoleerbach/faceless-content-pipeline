@@ -6,5 +6,5 @@ These files are licensed under the SIL Open Font License 1.1.
 - Inter: `Inter-OFL.txt`
 - Great Vibes: `GreatVibes-OFL.txt`
 
-The Forged Story motion-graphics template uses Inter for setup words and
-Great Vibes for the impact word.
+The Forged Story motion-graphics template uses Inter ExtraBold for setup words
+and Great Vibes for the impact word.

@@ -119,8 +119,8 @@ class StylePalette(BaseModel):
 class StyleType(BaseModel):
     setup_font: str = "Inter"
     impact_font: str = "Great Vibes"
-    setup_size: int = Field(default=118, ge=36, le=180)
-    impact_size: int = Field(default=248, ge=72, le=320)
+    setup_size: int = Field(default=156, ge=36, le=220)
+    impact_size: int = Field(default=360, ge=72, le=460)
 
 
 class StyleSfx(BaseModel):
