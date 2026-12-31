@@ -1,0 +1,23 @@
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from typing import TypeVar
+
+T = TypeVar("T")
+logger = logging.getLogger(__name__)
+
+
+def with_retries(operation: Callable[[], T], *, attempts: int, backoff_sec: float, label: str) -> T:
+    last_error: Exception | None = None
+    for attempt in range(1, attempts + 1):
+        try:
+            return operation()
+        except Exception as exc:  # noqa: BLE001 - orchestrator retries any stage failure
+            last_error = exc
+            logger.warning("%s failed on attempt %s/%s: %s", label, attempt, attempts, exc)
+            if attempt < attempts:
+                time.sleep(backoff_sec * attempt)
+    assert last_error is not None
+    raise last_error

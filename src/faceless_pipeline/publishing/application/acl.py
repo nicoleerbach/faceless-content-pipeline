@@ -1,0 +1,45 @@
+"""Anti-corruption: production cuts and script copy become publication plans."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from faceless_pipeline.config.schemas import PlatformAccountConfig, PlatformSpec
+from faceless_pipeline.publishing.domain.model import PublicationPlan
+from faceless_pipeline.shared_kernel.identity import PlatformId
+
+
+def plan_from_cut(
+    *,
+    platform_id: str,
+    video_path: Path,
+    script_payload: dict,
+    account: PlatformAccountConfig,
+    spec: PlatformSpec,
+    dry_run: bool,
+    contains_synthetic_media: bool = False,
+    held_for_review: bool = False,
+) -> PublicationPlan:
+    hashtags = list(account.hashtags) + list(script_payload.get("hashtags") or [])
+    hashtags = hashtags[: spec.hashtag_limit]
+    tag_text = " ".join(f"#{tag.lstrip('#')}" for tag in hashtags)
+    title = account.title_template.format(topic_title=script_payload.get("title", "Untitled"))
+    title = title[: spec.title_max_chars]
+    description = account.description_template.format(
+        hook=script_payload.get("hook", ""),
+        cta=script_payload.get("cta", ""),
+        hashtags=tag_text,
+    )[: spec.description_max_chars]
+    return PublicationPlan(
+        platform_id=PlatformId(platform_id),
+        video_path=video_path,
+        title=title,
+        description=description,
+        tags=tuple(hashtags),
+        privacy=account.privacy,
+        made_for_kids=account.made_for_kids,
+        category_id=account.category_id,
+        dry_run=dry_run,
+        contains_synthetic_media=contains_synthetic_media,
+        held_for_review=held_for_review,
+    )

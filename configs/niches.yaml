@@ -1,0 +1,365 @@
+schema_version: "1.0"
+
+niches:
+  curious_facts:
+    display_name: Curious Facts
+    description: Short explainers about surprising, verifiable facts.
+    language: en
+    default_style: clean_modern
+    default_voice: narrator_calm
+    default_platforms:
+      - youtube_shorts
+    cost_mode: library_first
+    keywords:
+      - surprising science facts
+      - history facts
+      - space facts
+      - animal facts
+      - everyday science
+    seed_topics:
+      - title: Why cats always land on their feet
+        hook: Cats rotate mid-air using a trick your spine cannot copy.
+        keywords: [cats, physics, reflexes]
+        sources:
+          - source_id: wiki-cat-righting
+            title: Cat righting reflex
+            url: https://en.wikipedia.org/wiki/Cat_righting_reflex
+            publisher: Wikipedia
+            snippet: The cat righting reflex is a cat's innate ability to orient itself as it falls in order to land on its feet. The reflex begins to appear at 3-4 weeks of age, and is perfected at 6-9 weeks.
+      - title: Honey never spoils
+        hook: Sealed honey can last for years because microbes struggle to grow in it.
+        keywords: [honey, food science, archaeology]
+        sources:
+          - source_id: smithsonian-honey
+            title: The Science Behind Honey's Eternal Shelf Life
+            url: https://www.smithsonianmag.com/science-nature/the-science-behind-honeys-eternal-shelf-life-1218690/
+            publisher: Smithsonian Magazine
+            snippet: Honey's long shelf life comes from low moisture, acidity, and hydrogen peroxide, which make it hard for bacteria and microorganisms to grow.
+      - title: A day on Venus is longer than its year
+        hook: Venus spins so slowly that one sidereal day lasts longer than its year.
+        keywords: [venus, space, planets]
+        sources:
+          - source_id: nasa-venus
+            title: Venus Fact Sheet
+            url: https://nssdc.gsfc.nasa.gov/planetary/factsheet/venusfact.html
+            publisher: NASA
+            snippet: Venus has a sidereal rotation period of 243.025 Earth days and a sidereal orbit period of 224.701 Earth days, so its day is longer than its year.
+      - title: Octopuses have three hearts
+        hook: Two hearts pump blood to the gills. The third serves the rest of the body.
+        keywords: [octopus, animals, biology]
+        sources:
+          - source_id: smithsonian-octopus
+            title: Octopus
+            url: https://ocean.si.edu/ocean-life/invertebrates/octopus
+            publisher: Smithsonian Ocean
+            snippet: Octopuses have three hearts. Two pump blood through the gills, and the third pumps blood through the rest of the body.
+      - title: Bananas are berries, strawberries are not
+        hook: Botanists classify fruit by flower structure, not by the grocery aisle.
+        keywords: [botany, fruit, plants]
+        sources:
+          - source_id: britannica-berry
+            title: Berry
+            url: https://www.britannica.com/science/berry-plant-reproductive-body
+            publisher: Encyclopaedia Britannica
+            snippet: In botany a berry is a fleshy fruit from one ovary, which includes bananas. Strawberries are aggregate fruits, not true berries.
+    forbidden_topics:
+      - medical advice
+      - financial advice
+      - conspiracy
+    research:
+      sources: [seed, reddit, youtube]
+      recency_days: 14
+      ranking_weights:
+        novelty: 0.35
+        niche_fit: 0.35
+        hook_strength: 0.20
+        safety: 0.10
+    script:
+      prompt: prompts/script/v1.md
+      tone: curious, clear, spoken
+      cta: Follow for one surprising fact a day.
+    visual_queries:
+      - nature close-up
+      - science laboratory
+      - night sky
+      - wildlife
+      - city details
+
+  personal_finance:
+    display_name: Personal Finance
+    description: Plain-language money habits. No personalized advice.
+    language: en
+    default_style: clean_modern
+    default_voice: narrator_calm
+    default_platforms:
+      - youtube_shorts
+    cost_mode: library_first
+    keywords:
+      - budgeting tips
+      - emergency fund
+      - compound interest
+      - spending habits
+    seed_topics:
+      - title: Pay yourself first
+        hook: Move savings the day you get paid, before the rest of the month spends it.
+        keywords: [budget, savings, habits]
+        sources:
+          - source_id: cfpb-savings
+            title: Saving and budgeting tools
+            url: https://www.consumerfinance.gov/consumer-tools/educator-tools/youth-financial-education/
+            publisher: CFPB
+            snippet: A common savings habit is to set money aside when income arrives, before other spending, so saving is not left to whatever remains.
+      - title: An emergency fund is a shock absorber
+        hook: Cash set aside for surprises turns a bill into an inconvenience.
+        keywords: [emergency fund, cash, risk]
+        sources:
+          - source_id: cfpb-emergency
+            title: An essential guide to building an emergency fund
+            url: https://www.consumerfinance.gov/an-essential-guide-to-building-an-emergency-fund/
+            publisher: CFPB
+            snippet: An emergency fund is money set aside for unplanned expenses, which can keep a surprise bill from becoming debt.
+      - title: Compound interest rewards time
+        hook: Interest can earn interest, so time in the account matters.
+        keywords: [compound interest, investing, time]
+        sources:
+          - source_id: investor-compound
+            title: Compound Interest
+            url: https://www.investor.gov/financial-tools-calculators/calculators/compound-interest-calculator
+            publisher: Investor.gov
+            snippet: Compound interest is interest calculated on the initial principal and also on the accumulated interest of previous periods.
+    forbidden_topics:
+      - stock picks
+      - get rich quick
+      - guaranteed returns
+    research:
+      sources: [seed]
+      recency_days: 30
+      ranking_weights:
+        novelty: 0.25
+        niche_fit: 0.40
+        hook_strength: 0.20
+        safety: 0.15
+    script:
+      prompt: prompts/script/v1.md
+      tone: calm, practical, spoken
+      cta: Follow for simple money habits.
+    visual_queries:
+      - city commute
+      - notebook planning
+      - coffee shop work
+      - home desk
+
+  everyday_engineering:
+    display_name: Everyday Engineering and Inventions
+    description: Why everyday things work that way. Mechanisms, constraints, and the invention behind ordinary objects.
+    language: en
+    default_style: labeled_diagram
+    default_voice: narrator_calm
+    default_platforms:
+      - youtube_shorts
+    cost_mode: library_first
+    keywords:
+      - how everyday things work
+      - invention history
+      - mechanical design
+      - household engineering
+    seed_topics:
+      - title: Why manhole covers are round
+        hook: A round cover cannot fall through its own hole. A square one can.
+        keywords: [manhole, geometry, civil engineering]
+        sources:
+          - source_id: nasa-manhole
+            title: Why are manhole covers round?
+            url: https://www.nasa.gov/stem-content/why-are-manhole-covers-round/
+            publisher: NASA
+            snippet: A round manhole cover cannot fall through the opening because the diameter is constant. A square cover can fall through if turned diagonally.
+      - title: Why shipping containers have corner castings
+        hook: Those corner blocks are how a crane, a truck, and a ship all grab the same box.
+        keywords: [shipping container, logistics, invention]
+        sources:
+          - source_id: iso-container
+            title: Freight containers
+            url: https://www.iso.org/standard/76912.html
+            publisher: ISO
+            snippet: ISO freight containers use standardized corner fittings so the same box can be lifted, stacked, and locked across ships, trucks, and trains.
+      - title: Why toilet tanks use a flapper
+        hook: The flapper is a simple valve. Water pressure holds it shut until you lift it.
+        keywords: [toilet, valve, plumbing]
+        sources:
+          - source_id: usgs-toilet
+            title: Indoor water use
+            url: https://www.usgs.gov/special-topics/water-science-school/science/water-qa-indoor-water-use
+            publisher: USGS
+            snippet: A toilet tank stores water and releases it through a flush valve. After the flush, the tank refills and the valve reseals.
+      - title: Why bridges have expansion joints
+        hook: Steel and concrete change length with temperature, so the deck needs a gap that can move.
+        keywords: [bridge, expansion joint, materials]
+        sources:
+          - source_id: fhwa-joints
+            title: Bridge expansion joints
+            url: https://www.fhwa.dot.gov/bridge/pubs/hif14019.pdf
+            publisher: FHWA
+            snippet: Expansion joints accommodate thermal movement, shrinkage, and live-load rotation so bridge decks are not locked rigidly in place.
+    forbidden_topics:
+      - conspiracy
+      - dangerous DIY electrical work
+    research:
+      sources: [seed]
+      recency_days: 30
+      ranking_weights:
+        novelty: 0.30
+        niche_fit: 0.40
+        hook_strength: 0.20
+        safety: 0.10
+    script:
+      prompt: prompts/script/v1.md
+      tone: clear, curious, spoken
+      cta: Follow for why everyday things work that way.
+    visual_queries:
+      - labeled diagram
+      - mechanical cutaway
+      - everyday object close-up
+
+  animal_behavior:
+    display_name: Animal Behavior
+    description: Short explainers of why animals do what they do, grounded in observed behavior.
+    language: en
+    default_style: clean_modern
+    default_voice: narrator_calm
+    default_platforms:
+      - youtube_shorts
+    cost_mode: library_first
+    keywords:
+      - animal behavior
+      - wildlife science
+      - animal communication
+      - instinct
+    seed_topics:
+      - title: Why honeybees dance
+        hook: A returning bee dances the direction and distance of food.
+        keywords: [honeybee, waggle dance, communication]
+        sources:
+          - source_id: smithsonian-waggle
+            title: Honey Bee Waggle Dance
+            url: https://www.si.edu/spotlight/buginfo/honeybee
+            publisher: Smithsonian
+            snippet: Honey bees communicate the location of food with a waggle dance that encodes direction relative to the sun and distance to the source.
+      - title: Why crows hold grudges
+        hook: Crows can remember a dangerous face and warn other crows about it.
+        keywords: [crow, memory, birds]
+        sources:
+          - source_id: audubon-crows
+            title: Crows and ravens
+            url: https://www.audubon.org/news/crows-and-ravens
+            publisher: Audubon
+            snippet: American crows can recognize individual human faces and remember people who threatened them, then scold those people later.
+      - title: Why dogs tilt their heads
+        hook: A head tilt may help a dog place a sound and read a familiar word.
+        keywords: [dog, hearing, behavior]
+        sources:
+          - source_id: akc-head-tilt
+            title: Why Does My Dog Tilt Its Head?
+            url: https://www.akc.org/expert-advice/advice/why-does-my-dog-tilt-head/
+            publisher: American Kennel Club
+            snippet: Dogs often tilt their heads when they hear a novel or meaningful sound, which may help them localize the source and attend to familiar cues.
+      - title: Why flamingos stand on one leg
+        hook: One-legged standing can reduce muscle effort while the bird rests.
+        keywords: [flamingo, birds, posture]
+        sources:
+          - source_id: smithsonian-flamingo
+            title: Why flamingos stand on one leg
+            url: https://www.smithsonianmag.com/science-nature/why-do-flamingos-stand-on-one-leg-713743/
+            publisher: Smithsonian Magazine
+            snippet: Flamingos can stand on one leg with little muscular effort because of a passive joint mechanism that helps them rest stably.
+    forbidden_topics:
+      - animal cruelty
+      - unverified viral clips
+    research:
+      sources: [seed]
+      recency_days: 21
+      ranking_weights:
+        novelty: 0.30
+        niche_fit: 0.40
+        hook_strength: 0.20
+        safety: 0.10
+    script:
+      prompt: prompts/script/v1.md
+      tone: warm, clear, spoken
+      cta: Follow for one animal behavior explained.
+    visual_queries:
+      - wildlife close-up
+      - bird behavior
+      - insect macro
+      - pet at home
+
+  geography:
+    display_name: Geography
+    description: Places, landforms, and why maps look the way they do.
+    language: en
+    default_style: labeled_diagram
+    default_voice: narrator_calm
+    default_platforms:
+      - youtube_shorts
+    cost_mode: library_first
+    keywords:
+      - geography facts
+      - maps
+      - landforms
+      - countries and borders
+    seed_topics:
+      - title: Why Africa is bigger than it looks on many maps
+        hook: Mercator maps stretch area as you move away from the equator.
+        keywords: [mercator, map projection, africa]
+        sources:
+          - source_id: usgs-mercator
+            title: Map projections
+            url: https://www.usgs.gov/programs/national-geospatial-program/map-projections
+            publisher: USGS
+            snippet: The Mercator projection preserves angles for navigation but distorts area, making high-latitude landmasses look larger than they are.
+      - title: Why the Dead Sea is so low
+        hook: Its shore is the lowest land elevation on Earth, fed by the Jordan River and trapped by evaporation.
+        keywords: [dead sea, elevation, rift valley]
+        sources:
+          - source_id: britannica-dead-sea
+            title: Dead Sea
+            url: https://www.britannica.com/place/Dead-Sea
+            publisher: Encyclopaedia Britannica
+            snippet: The Dead Sea lies in the Jordan Rift Valley and its shore is the lowest land elevation on Earth, about 430 meters below sea level.
+      - title: Why Iceland sits on two plates
+        hook: The Mid-Atlantic Ridge runs through Iceland, so the island is still being pulled apart.
+        keywords: [iceland, plate tectonics, mid-atlantic ridge]
+        sources:
+          - source_id: usgs-iceland
+            title: Iceland plate boundary
+            url: https://www.usgs.gov/programs/earthquake-hazards/science/iceland
+            publisher: USGS
+            snippet: Iceland sits on the Mid-Atlantic Ridge where the North American and Eurasian plates diverge, producing frequent volcanic and seismic activity.
+      - title: Why rivers meander
+        hook: Fast water cuts the outer bank, slow water drops sediment on the inner bank.
+        keywords: [river, meander, erosion]
+        sources:
+          - source_id: usgs-rivers
+            title: Rivers and streams
+            url: https://www.usgs.gov/special-topics/water-science-school/science/rivers-contain-groundwater
+            publisher: USGS
+            snippet: In a meander, faster flow erodes the outer bank while slower flow deposits sediment on the inner bank, so the curve grows over time.
+    forbidden_topics:
+      - border disputes presented as settled fact without sources
+      - conspiracy maps
+    research:
+      sources: [seed]
+      recency_days: 30
+      ranking_weights:
+        novelty: 0.30
+        niche_fit: 0.40
+        hook_strength: 0.20
+        safety: 0.10
+    script:
+      prompt: prompts/script/v1.md
+      tone: clear, curious, spoken
+      cta: Follow for one place explained.
+    visual_queries:
+      - world map
+      - landscape aerial
+      - coastline
+      - mountain range

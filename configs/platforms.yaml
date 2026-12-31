@@ -1,0 +1,47 @@
+# Account and publisher settings. Secrets are referenced by environment
+# variable name only. Never put tokens or client secrets in this file.
+
+schema_version: "1.0"
+
+defaults:
+  dry_run_when_secrets_missing: true
+
+accounts:
+  youtube_shorts:
+    enabled: true
+    publisher: youtube_data_api
+    channel_label: primary
+    privacy: public
+    made_for_kids: false
+    category_id: "22"
+    default_language: en
+    secrets:
+      client_id_env: YOUTUBE_CLIENT_ID
+      client_secret_env: YOUTUBE_CLIENT_SECRET
+      refresh_token_env: YOUTUBE_REFRESH_TOKEN
+    hashtags:
+      - Shorts
+    title_template: "{topic_title}"
+    description_template: |
+      {hook}
+
+      {cta}
+
+      {hashtags}
+
+  tiktok:
+    enabled: false
+    publisher: tiktok_content_posting
+    channel_label: primary
+    privacy: public
+    secrets:
+      client_key_env: TIKTOK_CLIENT_KEY
+      client_secret_env: TIKTOK_CLIENT_SECRET
+      refresh_token_env: TIKTOK_REFRESH_TOKEN
+    hashtags:
+      - fyp
+    title_template: "{topic_title}"
+    description_template: |
+      {hook}
+
+      {hashtags}

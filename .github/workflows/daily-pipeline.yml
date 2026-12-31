@@ -1,0 +1,116 @@
+name: Daily faceless pipeline
+
+on:
+  schedule:
+    # 14:00 UTC daily. Adjust after you pick a posting window.
+    - cron: "0 14 * * *"
+  workflow_dispatch:
+    inputs:
+      niche:
+        description: Niche key from configs/niches.yaml
+        default: curious_facts
+      platforms:
+        description: Comma-separated platform keys
+        default: youtube_shorts
+      count:
+        description: Number of videos
+        default: "1"
+      review_mode:
+        description: Hold videos for approval instead of posting
+        type: boolean
+        default: false
+      dry_run:
+        description: Force dry-run even if secrets exist
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL }}
+      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      HIGGSFIELD_API_KEY: ${{ secrets.HIGGSFIELD_API_KEY }}
+      HIGGSFIELD_BASE_URL: ${{ secrets.HIGGSFIELD_BASE_URL }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ffmpeg and Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Restore B-roll library and run history
+        uses: actions/cache@v4
+        with:
+          path: |
+            library/broll
+            runs/history.jsonl
+            runs/script_archive.jsonl
+            runs/clip_usage.jsonl
+            runs/cadence.jsonl
+          key: pipeline-state-${{ github.run_id }}
+          restore-keys: |
+            pipeline-state-
+
+      - name: Decide dry-run vs live
+        id: mode
+        run: |
+          NICHE="${{ github.event.inputs.niche || 'curious_facts' }}"
+          PLATFORMS="${{ github.event.inputs.platforms || 'youtube_shorts' }}"
+          COUNT="${{ github.event.inputs.count || '1' }}"
+          echo "niche=$NICHE" >> "$GITHUB_OUTPUT"
+          echo "platforms=$PLATFORMS" >> "$GITHUB_OUTPUT"
+          echo "count=$COUNT" >> "$GITHUB_OUTPUT"
+          FORCE_DRY="${{ github.event.inputs.dry_run || 'false' }}"
+          if [ "$FORCE_DRY" = "true" ]; then
+            echo "flags=--dry-run" >> "$GITHUB_OUTPUT"
+            echo "Running dry-run because workflow_dispatch requested it."
+          elif [ -n "$LLM_API_KEY" ] && [ -n "$YOUTUBE_CLIENT_ID" ] && [ -n "$YOUTUBE_CLIENT_SECRET" ] && [ -n "$YOUTUBE_REFRESH_TOKEN" ]; then
+            echo "flags=--live" >> "$GITHUB_OUTPUT"
+            echo "Live secrets detected. Running live mode."
+          else
+            echo "flags=--dry-run" >> "$GITHUB_OUTPUT"
+            echo "Live secrets are missing. Running dry-run."
+          fi
+
+      - name: Run pipeline
+        run: |
+          python pipeline.py \
+            --niche "${{ steps.mode.outputs.niche }}" \
+            --platforms "${{ steps.mode.outputs.platforms }}" \
+            --count "${{ steps.mode.outputs.count }}" \
+            ${{ steps.mode.outputs.flags }} \
+            ${{ github.event.inputs.review_mode == 'true' && '--review-mode' || '' }}
+
+      - name: Upload latest run artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-runs-${{ github.run_id }}
+          path: |
+            runs/
+            library/broll/index.json
+          if-no-files-found: ignore
+          retention-days: 14

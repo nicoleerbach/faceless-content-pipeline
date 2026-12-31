@@ -1,0 +1,162 @@
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from faceless_pipeline.analytics.application.record_run import RecordRun
+from faceless_pipeline.assets.application.source_assets import SourceAssets
+from faceless_pipeline.config.loader import ConfigCatalog, load_catalog
+from faceless_pipeline.infrastructure.archive import (
+    JsonCadenceLedger,
+    JsonClipUsageLedger,
+    JsonlScriptArchive,
+)
+from faceless_pipeline.infrastructure.ffmpeg_assembler import FfmpegVideoAssembler
+from faceless_pipeline.infrastructure.json_stores import (
+    JsonlRunLedger,
+    JsonPlatformScriptStore,
+    JsonResearchBriefStore,
+)
+from faceless_pipeline.infrastructure.library import FilesystemBrollLibrary
+from faceless_pipeline.infrastructure.llm import (
+    LlmScriptComposer,
+    LlmTopicEvaluator,
+    MockScriptComposer,
+    MockTopicEvaluator,
+    llm_client_from_env,
+)
+from faceless_pipeline.infrastructure.music import ProceduralMusicCatalog
+from faceless_pipeline.infrastructure.research_sources import (
+    RedditHarvester,
+    YoutubeSearchHarvester,
+)
+from faceless_pipeline.infrastructure.similarity import TokenCosineSimilarity
+from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
+from faceless_pipeline.infrastructure.visuals import (
+    DiagramVisualProvider,
+    HiggsfieldVisualProvider,
+    PexelsVisualProvider,
+    PixabayVisualProvider,
+    ProceduralVisualProvider,
+)
+from faceless_pipeline.infrastructure.youtube import (
+    DryRunPublisher,
+    YoutubePublisher,
+    youtube_secrets_present,
+)
+from faceless_pipeline.production.application.render_cut import RenderMasterCut
+from faceless_pipeline.publishing.application.distribute import DistributeCuts
+from faceless_pipeline.research.application.discover_topics import DiscoverTopics
+from faceless_pipeline.scripting.application.write_scripts import WritePlatformScripts
+
+
+@dataclass
+class PipelineServices:
+    catalog: ConfigCatalog
+    discover: DiscoverTopics
+    write_scripts: WritePlatformScripts
+    source_assets: SourceAssets
+    render_cut: RenderMasterCut
+    distribute: DistributeCuts
+    record_run: RecordRun
+    dry_run: bool
+    archive: JsonlScriptArchive
+    clip_usage: JsonClipUsageLedger
+    cadence: JsonCadenceLedger
+    similarity: TokenCosineSimilarity
+
+
+def build_services(root: Path, *, dry_run: bool, niche_id: str) -> PipelineServices:
+    load_dotenv(root / ".env")
+    catalog = load_catalog(root)
+    niche = catalog.niche(niche_id)
+    llm = None if dry_run else llm_client_from_env(
+        catalog.pipeline.providers.llm.default_base_url,
+        catalog.pipeline.providers.llm.default_model,
+    )
+    research_prompt = catalog.prompt_path("prompts/research/v1.md").read_text(encoding="utf-8")
+    if llm is None:
+        evaluator = MockTopicEvaluator()
+        composer = MockScriptComposer()
+    else:
+        evaluator = LlmTopicEvaluator(
+            llm,
+            research_prompt,
+            {
+                "name": niche.display_name,
+                "description": niche.description,
+                "keywords": ", ".join(niche.keywords),
+            },
+        )
+        composer = LlmScriptComposer(llm)
+
+    harvesters = []
+    if not dry_run:
+        harvesters = [
+            RedditHarvester(catalog.pipeline.providers.research.reddit_user_agent),
+            YoutubeSearchHarvester(),
+        ]
+
+    voice = catalog.voice(niche.default_voice)
+    library = FilesystemBrollLibrary(root / catalog.pipeline.paths.library)
+    archive = JsonlScriptArchive(root / catalog.pipeline.paths.runs / "script_archive.jsonl")
+    clip_usage = JsonClipUsageLedger(root / catalog.pipeline.paths.runs / "clip_usage.jsonl")
+    cadence = JsonCadenceLedger(root / catalog.pipeline.paths.runs / "cadence.jsonl")
+    similarity = TokenCosineSimilarity()
+    quality = catalog.pipeline.quality
+    publishers = {
+        "youtube_shorts": (
+            YoutubePublisher()
+            if (not dry_run and youtube_secrets_present())
+            else DryRunPublisher("youtube_shorts")
+        ),
+        "tiktok": DryRunPublisher("tiktok"),
+    }
+    return PipelineServices(
+        catalog=catalog,
+        discover=DiscoverTopics(
+            harvesters,
+            evaluator,
+            JsonResearchBriefStore(),
+            archive=archive,
+            similarity=similarity,
+            topic_novelty_threshold=quality.topic_novelty_threshold,
+        ),
+        write_scripts=WritePlatformScripts(
+            composer,
+            JsonPlatformScriptStore(),
+            archive=archive,
+            similarity=similarity,
+            fact_overlap_threshold=quality.fact_overlap_threshold,
+            novelty_threshold=quality.novelty_threshold,
+            regenerate_attempts=quality.regenerate_attempts,
+        ),
+        source_assets=SourceAssets(
+            library_repo=library,
+            synthesizer=synthesizer_for_voice(voice, allow_mock_fallback=True),
+            providers={
+                "pexels": PexelsVisualProvider(),
+                "pixabay": PixabayVisualProvider(),
+                "higgsfield": HiggsfieldVisualProvider(),
+                "procedural": ProceduralVisualProvider(),
+                "diagram": DiagramVisualProvider(),
+            },
+            music=ProceduralMusicCatalog(),
+        ),
+        render_cut=RenderMasterCut(FfmpegVideoAssembler()),
+        distribute=DistributeCuts(publishers),
+        record_run=RecordRun(JsonlRunLedger(root / catalog.pipeline.paths.runs / "history.jsonl")),
+        dry_run=dry_run,
+        archive=archive,
+        clip_usage=clip_usage,
+        cadence=cadence,
+        similarity=similarity,
+    )
+
+
+def secrets_ready_for_live() -> bool:
+    """Live posting needs an LLM key and YouTube OAuth. TTS and stock have free defaults."""
+    return bool(os.getenv("LLM_API_KEY", "").strip()) and youtube_secrets_present()
