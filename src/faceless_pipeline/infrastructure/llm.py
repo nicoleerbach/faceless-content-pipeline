@@ -63,7 +63,49 @@ class MockScriptComposer:
         prompt_template: str,
         sources: list[dict],
         unsupported_claims: list[str] | None = None,
+        script_mode: str = "explainer",
+        art_direction: str = "",
     ) -> PlatformScript:
+        if script_mode == "cinematic_made":
+            return MockMadeComposer().compose(
+                niche_id=niche_id,
+                tone=tone,
+                cta=cta,
+                topic_title=topic_title,
+                topic_hook=topic_hook,
+                keywords=keywords,
+                platform_id=platform_id,
+                target_length_sec=target_length_sec,
+                max_length_sec=max_length_sec,
+                monetization_notes=monetization_notes,
+                content_notes=content_notes,
+                word_budget=word_budget,
+                prompt_template=prompt_template,
+                sources=sources,
+                unsupported_claims=unsupported_claims,
+                script_mode=script_mode,
+                art_direction=art_direction,
+            )
+        if script_mode == "cinematic_story":
+            return MockCinematicComposer().compose(
+                niche_id=niche_id,
+                tone=tone,
+                cta=cta,
+                topic_title=topic_title,
+                topic_hook=topic_hook,
+                keywords=keywords,
+                platform_id=platform_id,
+                target_length_sec=target_length_sec,
+                max_length_sec=max_length_sec,
+                monetization_notes=monetization_notes,
+                content_notes=content_notes,
+                word_budget=word_budget,
+                prompt_template=prompt_template,
+                sources=sources,
+                unsupported_claims=unsupported_claims,
+                script_mode=script_mode,
+                art_direction=art_direction,
+            )
         query = keywords[0] if keywords else topic_title
         source_ids = tuple(source["source_id"] for source in sources[:1])
         raw_snippet = sources[0]["snippet"] if sources else topic_hook
@@ -96,6 +138,162 @@ class MockScriptComposer:
             hashtags=["facts", "shorts"],
             target_duration=Duration(target_length_sec),
             sources=sources,
+        )
+
+
+class MockMadeComposer:
+    def compose(
+        self,
+        *,
+        niche_id: str,
+        tone: str,
+        cta: str,
+        topic_title: str,
+        topic_hook: str,
+        keywords: list[str],
+        platform_id: str,
+        target_length_sec: float,
+        max_length_sec: float,
+        monetization_notes: str,
+        content_notes: str,
+        word_budget: WordBudget,
+        prompt_template: str,
+        sources: list[dict],
+        unsupported_claims: list[str] | None = None,
+        script_mode: str = "cinematic_made",
+        art_direction: str = "",
+    ) -> PlatformScript:
+        query = keywords[0] if keywords else topic_title
+        source_ids = tuple(source["source_id"] for source in sources[:1])
+        snippet = sources[0]["snippet"] if sources else topic_hook
+        opening = f"Watch this {query} take shape."
+        if not 3 <= len(opening.split()) <= 8:
+            opening = "Watch this object take shape."
+        lines = [
+            ("opening", opening, "white", "drop", "drop_through", None, f"{query} factory etching"),
+            ("materials", "Raw materials wait ready.", "accent", "slide", "exploded", None, f"{query} raw materials"),
+            ("process", "The inner core forms.", "black", "pop", "closeup", None, f"{query} core diagram"),
+            ("process", "Outer layers lock tight.", "white", "rise", "context_hero", None, f"{query} winding step"),
+            ("process", "The outer shell seals.", "accent", "drop", "split", None, f"{query} finishing step"),
+            (
+                "surprise",
+                "One hidden detail changes everything.",
+                "black",
+                "pop",
+                "counter",
+                108,
+                f"{query} detail diagram",
+            ),
+            ("in_use", "The finished object meets use.", "white", "slide", "grid", None, f"{query} in use"),
+            ("loop", opening, "accent", "drop", "hero_circle", None, f"{query} opening reprise"),
+        ]
+        beats = []
+        for role, text, background, motion, layout, counter, context in lines:
+            clipped = text if 3 <= len(text.split()) <= 8 else " ".join(text.split()[:8])
+            words = clipped.split()
+            beats.append(
+                ScriptBeat(
+                    role=role,
+                    text=clipped,
+                    visual_query=context,
+                    source_ids=source_ids,
+                    claim=snippet,
+                    visual_prompt=f"{art_direction} grayscale {context}".strip(),
+                    shot_kind="hero",
+                    background=background,
+                    hero_object=query,
+                    context_prompt=f"vintage grayscale etching of {context}",
+                    graphic="none",
+                    impact_word=words[-1].strip("."),
+                    motion=motion,
+                    text_chunks=tuple(_phrase_chunks(words)),
+                    counter_value=counter,
+                    layout=layout,
+                )
+            )
+        return PlatformScript(
+            platform_id=PlatformId(platform_id),
+            topic_id=TopicId(slugify(topic_title)),
+            title=topic_title[:90],
+            hook=opening,
+            beats=beats,
+            cta=cta,
+            description=f"{topic_hook} {cta}",
+            hashtags=["ForgedStory", "shorts"],
+            target_duration=Duration(target_length_sec),
+            sources=sources,
+            script_mode="cinematic_made",
+            loop_line=opening,
+        )
+
+
+def _phrase_chunks(words: list[str]) -> list[str]:
+    return [" ".join(words[index : index + 3]) for index in range(0, len(words), 3)]
+
+
+class MockCinematicComposer:
+    def compose(
+        self,
+        *,
+        niche_id: str,
+        tone: str,
+        cta: str,
+        topic_title: str,
+        topic_hook: str,
+        keywords: list[str],
+        platform_id: str,
+        target_length_sec: float,
+        max_length_sec: float,
+        monetization_notes: str,
+        content_notes: str,
+        word_budget: WordBudget,
+        prompt_template: str,
+        sources: list[dict],
+        unsupported_claims: list[str] | None = None,
+        script_mode: str = "cinematic_story",
+        art_direction: str = "",
+    ) -> PlatformScript:
+        query = keywords[0] if keywords else topic_title
+        source_ids = tuple(source["source_id"] for source in sources[:1])
+        snippet = sources[0]["snippet"] if sources else topic_hook
+        opening = "Look at this ordinary object."
+        lines = [
+            ("setup", opening, "wide", f"{query} ordinary object on a quiet street"),
+            ("setup", "People pass it every day.", "object", f"{query} close-up slow motion"),
+            ("question", "Then someone asks why.", "portrait", "engineer portrait thoughtful light"),
+            ("question", "Why is it shaped this way?", "object", f"{query} silver material render"),
+            ("epiphany", "The answer is geometry.", "wireframe", f"{query} wireframe 3D render"),
+            ("epiphany", "A square could slip through.", "motion_graphic", f"{query} diagram motion"),
+            ("resolution", "A circle cannot fall in.", "object", f"{query} top-down cinematic"),
+            ("resolution", "The constant width saves it.", "wide", f"{query} atmospheric wide shot"),
+            ("title_card", "Constant width.", "title_card", "red title card"),
+            ("loop", opening, "object", f"{query} opening reprise"),
+        ]
+        beats = [
+            ScriptBeat(
+                role=role,
+                text=text,
+                visual_query=visual,
+                source_ids=() if role in {"question", "title_card"} else source_ids,
+                claim=snippet if role not in {"question", "title_card"} else text,
+                visual_prompt=f"{art_direction} {visual}".strip(),
+                shot_kind=kind,
+            )
+            for role, text, kind, visual in lines
+        ]
+        return PlatformScript(
+            platform_id=PlatformId(platform_id),
+            topic_id=TopicId(slugify(topic_title)),
+            title=topic_title[:90],
+            hook=opening,
+            beats=beats,
+            cta=cta,
+            description=f"{topic_hook} {cta}",
+            hashtags=["engineering", "shorts"],
+            target_duration=Duration(target_length_sec),
+            sources=sources,
+            script_mode="cinematic_story",
+            loop_line=opening,
         )
 
 
@@ -234,9 +432,12 @@ class LlmScriptComposer:
         prompt_template: str,
         sources: list[dict],
         unsupported_claims: list[str] | None = None,
+        script_mode: str = "explainer",
+        art_direction: str = "",
     ) -> PlatformScript:
         prompt = (
             prompt_template.replace("{{niche_name}}", niche_id)
+            .replace("{{art_direction}}", art_direction)
             .replace("{{tone}}", tone)
             .replace("{{topic_title}}", topic_title)
             .replace("{{topic_hook}}", topic_hook)
@@ -258,6 +459,17 @@ class LlmScriptComposer:
                 visual_query=beat.get("visual_query") or topic_title,
                 source_ids=tuple(beat.get("source_ids") or []),
                 claim=str(beat.get("claim") or beat["text"]),
+                visual_prompt=str(beat.get("visual_prompt") or ""),
+                shot_kind=str(beat.get("shot_kind") or "object"),
+                background=str(beat.get("background") or ""),
+                hero_object=str(beat.get("hero_object") or ""),
+                context_prompt=str(beat.get("context_prompt") or ""),
+                graphic=str(beat.get("graphic") or "none"),
+                impact_word=str(beat.get("impact_word") or ""),
+                motion=str(beat.get("motion") or "pop"),
+                text_chunks=tuple(beat.get("text_chunks") or []),
+                counter_value=beat.get("counter_value"),
+                layout=str(beat.get("layout") or ""),
             )
             for beat in data.get("beats", [])
         ]
@@ -278,6 +490,8 @@ class LlmScriptComposer:
                 prompt_template=prompt_template,
                 sources=sources,
                 unsupported_claims=unsupported_claims,
+                script_mode=script_mode,
+                art_direction=art_direction,
             )
         return PlatformScript(
             platform_id=PlatformId(platform_id),
@@ -290,6 +504,8 @@ class LlmScriptComposer:
             hashtags=list(data.get("hashtags") or []),
             target_duration=Duration(target_length_sec),
             sources=sources,
+            script_mode=script_mode,
+            loop_line=str(data.get("loop_line") or ""),
         )
 
 

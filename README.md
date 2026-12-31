@@ -47,7 +47,8 @@ Each stage:
 3. Updates the handoff with paths and metadata
 
 See [docs/architecture.md](docs/architecture.md) for bounded contexts, the
-context map, and layering.
+context map, and layering. Forged Story motion-graphics rules live in
+[docs/style-guide.md](docs/style-guide.md).
 
 ## Design decisions
 
@@ -84,9 +85,10 @@ workflow produces 1 unless you raise `--count`.
 configs/                 niches, styles, voices, platforms, platform specs
 prompts/                 versioned research and script templates
 src/faceless_pipeline/   DDD packages and adapters
+assets/fonts/            OFL Inter, Great Vibes, and Playfair Display
 library/broll/           reusable clips + index
 runs/                    per-run handoff and artifacts
-docs/                    architecture, platform specs, secrets
+docs/                    architecture, style guide, platform specs, secrets
 pipeline.py              CLI entrypoint
 ```
 
@@ -110,6 +112,7 @@ Dry-run, no API keys, sample vertical video:
 ```bash
 python pipeline.py --niche curious_facts --platforms youtube_shorts --count 1 --dry-run
 python pipeline.py --niche everyday_engineering --platforms youtube_shorts --count 1 --dry-run
+python pipeline.py --niche object_origins --platforms youtube_shorts --count 1 --dry-run
 ```
 
 The CLI also accepts:
@@ -181,8 +184,13 @@ Optional:
 
 - `PEXELS_API_KEY`, `PIXABAY_API_KEY` for free stock
 - `ELEVENLABS_API_KEY` only for an ElevenLabs voice
-- `HIGGSFIELD_API_KEY` for optional AI video
+- `XAI_API_KEY` for primary Grok Imagine cinematic visuals and dramatic xAI TTS
+- `HIGGSFIELD_API_KEY` only if `higgsfield_upgrade` is enabled on the cinematic style
 - `YOUTUBE_API_KEY` for richer research
+
+Default cinematic spend is capped at $1.50 per video. A live Forged Story Short
+is roughly $0.80-$1.20 for Grok Imagine lite 720p shots, plus under a cent for
+xAI TTS.
 
 Default TTS does not need a key.
 

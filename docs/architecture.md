@@ -90,8 +90,8 @@ New clips are tagged and ingested after the run, so later videos get cheaper.
 | Port | Default adapter | Optional adapters |
 |---|---|---|
 | Topic evaluator / script composer | Mock in dry-run; OpenAI-compatible LLM when `LLM_API_KEY` exists | Any OpenAI-compatible base URL |
-| Speech synthesizer | edge-tts | Piper (local), ElevenLabs (paid), mock |
-| Visual provider | Library, then Pexels/Pixabay, then procedural | Higgsfield |
+| Speech synthesizer | edge-tts | Piper (local), xAI TTS, ElevenLabs (paid), mock |
+| Visual provider | Library, then Pexels/Pixabay, then procedural | Grok Imagine (cinematic default), Higgsfield upgrade, Ken Burns, cinematic placeholder |
 | Video assembler | ffmpeg | A MoviePy adapter can implement the same `VideoAssembler` port |
 | Channel publisher | Dry-run publisher | YouTube Data API |
 
@@ -128,3 +128,19 @@ a channel-level risk. Before publish, the quality context checks:
 
 Cadence defaults to at most 2 Shorts per day. Review mode is off unless
 `runtime.review_mode` or `--review-mode` is set.
+
+## Cinematic story style
+
+`cinematic_story` is the default style for the `object_origins` niche. The
+public channel name is Forged Story (`@ForgedStory`). Research records materials, process steps, and
+sources. The script opens on a striking line, then covers raw materials, 3 to 5
+process steps, a surprising fact, the finished object in use, and a closing
+line that loops into the opening. Each beat carries a macro or slow-motion
+manufacturing prompt under one art direction. Dry-run uses placeholder
+cinematic stills with a slow push-in. `everyday_engineering` stays on the
+labeled-diagram explainer path.
+Live runs try the B-roll library, then Grok Imagine lite 720p image-to-video
+and stills, then Ken Burns, and stop spending when the per-video cost cap of
+$1.50 is reached. Higgsfield stays available as an optional upgrade when
+`higgsfield_upgrade` is set on the cinematic style. Dramatic narration uses
+xAI TTS when `XAI_API_KEY` is present, then falls back to free edge-tts.

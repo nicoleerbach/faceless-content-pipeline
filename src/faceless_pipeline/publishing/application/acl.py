@@ -29,6 +29,8 @@ def plan_from_cut(
         hook=script_payload.get("hook", ""),
         cta=script_payload.get("cta", ""),
         hashtags=tag_text,
+        channel_name=account.channel_name,
+        channel_handle=account.channel_handle,
     )[: spec.description_max_chars]
     return PublicationPlan(
         platform_id=PlatformId(platform_id),

@@ -12,10 +12,20 @@ from faceless_pipeline.shared_kernel.media import Duration, FrameSize
 
 def timeline_from_pack(payload: dict, spec: PlatformSpec, platform_id: str) -> Timeline:
     shots = [
-        Shot(clip_path=Path(clip["path"]), duration=Duration(float(clip["duration_sec"])))
+        Shot(
+            clip_path=Path(clip["path"]),
+            duration=Duration(float(clip["duration_sec"])),
+            kind=str(clip.get("shot_kind") or clip.get("role") or "object"),
+        )
         for clip in payload["clips"]
     ]
     music_path = payload.get("music_path")
+    alignment = payload.get("alignment_path")
+    windows = [
+        (float(item[0]), float(item[1]))
+        for item in payload.get("title_card_windows") or []
+        if isinstance(item, list) and len(item) == 2
+    ]
     return Timeline(
         platform_id=PlatformId(platform_id),
         frame=FrameSize(spec.width, spec.height),
@@ -25,4 +35,8 @@ def timeline_from_pack(payload: dict, spec: PlatformSpec, platform_id: str) -> T
         music_path=Path(music_path) if music_path else None,
         min_duration_sec=float(spec.min_length_sec),
         max_duration_sec=float(spec.max_length_sec),
+        alignment_path=Path(alignment) if alignment else None,
+        title_card_windows=windows,
+        scenes=list(payload.get("scenes") or []),
+        palette=dict(payload.get("palette") or {}),
     )

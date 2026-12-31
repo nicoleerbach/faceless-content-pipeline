@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "effects": [
+    {
+      "effect_id": "whoosh",
+      "path": null,
+      "license": "procedural-original",
+      "notes": "Drop a royalty-free WAV at library/sfx/whoosh.wav to replace the synthesized whoosh."
+    },
+    {
+      "effect_id": "thud",
+      "path": null,
+      "license": "procedural-original",
+      "notes": "Drop a royalty-free WAV at library/sfx/thud.wav to replace the synthesized thud."
+    },
+    {
+      "effect_id": "click",
+      "path": null,
+      "license": "procedural-original",
+      "notes": "Drop a royalty-free WAV at library/sfx/click.wav to replace the synthesized click."
+    }
+  ]
+}

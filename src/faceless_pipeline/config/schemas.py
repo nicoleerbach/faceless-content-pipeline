@@ -32,6 +32,8 @@ class SeedTopic(BaseModel):
     hook: str
     keywords: list[str] = Field(default_factory=list)
     sources: list[SeedSource] = Field(default_factory=list)
+    materials: list[str] = Field(default_factory=list)
+    process_steps: list[str] = Field(default_factory=list)
 
 
 class NicheResearchConfig(BaseModel):
@@ -44,6 +46,7 @@ class NicheScriptConfig(BaseModel):
     prompt: str
     tone: str
     cta: str
+    mode: Literal["explainer", "cinematic_story", "cinematic_made"] = "explainer"
 
 
 class NicheConfig(BaseModel):
@@ -75,6 +78,7 @@ class CaptionStyle(BaseModel):
     outline: int = Field(ge=0, le=12)
     margin_v: int = Field(ge=40, le=600)
     alignment: int = Field(ge=1, le=9)
+    spacing: float = Field(default=0, ge=0, le=8)
 
 
 class StylePacing(BaseModel):
@@ -92,6 +96,37 @@ class StylePacing(BaseModel):
 class StyleMusic(BaseModel):
     enabled: bool = True
     volume: float = Field(ge=0, le=1)
+    ducking: bool = False
+    library_track: str | None = None
+
+
+class StyleFinishing(BaseModel):
+    grain: bool = False
+    vignette: bool = False
+    grade: bool = False
+    ember_overlay: bool = False
+    end_card: bool = False
+    beat_sec: float = Field(default=0.5, gt=0, le=2)
+
+
+class StylePalette(BaseModel):
+    black: str = "#0B0B0B"
+    white: str = "#F7F4EC"
+    default_accent: str = "#C8102E"
+    accents: dict[str, str] = Field(default_factory=dict)
+
+
+class StyleType(BaseModel):
+    setup_font: str = "Inter"
+    impact_font: str = "Great Vibes"
+    setup_size: int = Field(default=156, ge=36, le=220)
+    impact_size: int = Field(default=360, ge=72, le=460)
+
+
+class StyleSfx(BaseModel):
+    enabled: bool = False
+    library_index: str = "library/sfx/index.json"
+    volume: float = Field(default=0.34, ge=0, le=1)
 
 
 class StyleConfig(BaseModel):
@@ -102,7 +137,20 @@ class StyleConfig(BaseModel):
     pacing: StylePacing
     music: StyleMusic
     visual_fallback_chain: list[str]
-    visual_mode: Literal["broll", "labeled_diagram"] = "broll"
+    visual_mode: Literal["broll", "labeled_diagram", "cinematic"] = "broll"
+    script_mode: Literal["explainer", "cinematic_story"] = "explainer"
+    edit_template: Literal["standard", "cinematic"] = "standard"
+    art_direction: str = ""
+    cost_cap_usd: float = Field(default=1.50, ge=0)
+    higgsfield_upgrade: bool = False
+    dry_run_length_sec: int | None = Field(default=None, ge=8, le=60)
+    text_color: str = "#F4F1EA"
+    fonts_dir: str = "assets/fonts"
+    label_font: str = "Inter"
+    finishing: StyleFinishing = Field(default_factory=StyleFinishing)
+    palette: StylePalette = Field(default_factory=StylePalette)
+    type: StyleType = Field(default_factory=StyleType)
+    sfx: StyleSfx = Field(default_factory=StyleSfx)
 
 
 class StylesFile(BaseModel):
@@ -117,7 +165,7 @@ class VoiceMockConfig(BaseModel):
 
 class VoiceConfig(BaseModel):
     display_name: str
-    provider: Literal["edge_tts", "piper", "elevenlabs", "mock"]
+    provider: Literal["edge_tts", "piper", "elevenlabs", "xai_tts", "mock"]
     provider_voice_id: str
     language: str = "en"
     speaking_rate: float = Field(gt=0, le=2)
@@ -199,6 +247,8 @@ class PlatformAccountConfig(BaseModel):
     enabled: bool
     publisher: str
     channel_label: str
+    channel_name: str = ""
+    channel_handle: str = ""
     privacy: str = "public"
     made_for_kids: bool = False
     category_id: str | None = None
@@ -259,7 +309,7 @@ class LlmProviderConfig(BaseModel):
 
 
 class TtsProviderConfig(BaseModel):
-    default_adapter: Literal["edge_tts", "piper", "elevenlabs", "mock"] = "edge_tts"
+    default_adapter: Literal["edge_tts", "piper", "elevenlabs", "xai_tts", "mock"] = "edge_tts"
     fallback_adapters: list[str] = Field(default_factory=lambda: ["piper", "mock"])
     elevenlabs_api_key_env: str = "ELEVENLABS_API_KEY"
     piper_model_env: str = "PIPER_MODEL"
@@ -270,6 +320,8 @@ class VisualProviderConfig(BaseModel):
     pixabay_api_key_env: str
     higgsfield_api_key_env: str
     higgsfield_base_url_env: str
+    xai_api_key_env: str = "XAI_API_KEY"
+    max_usd_per_video: float = Field(default=1.50, ge=0)
 
 
 class ResearchProviderConfig(BaseModel):

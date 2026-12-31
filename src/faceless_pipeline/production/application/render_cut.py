@@ -24,6 +24,32 @@ class RenderMasterCut:
         destination_dir.mkdir(parents=True, exist_ok=True)
         timeline = timeline_from_pack(pack_payload, spec, platform_id)
         timeline.music_volume = style.music.volume if style.music.enabled else 0.0
+        timeline.edit_template = style.edit_template
+        timeline.caption_font = style.caption.font_name
+        timeline.caption_size = style.caption.font_size
+        timeline.caption_margin_v = style.caption.margin_v
+        timeline.caption_spacing = style.caption.spacing
+        timeline.caption_primary = style.caption.primary_color
+        timeline.caption_outline = style.caption.outline_color
+        timeline.music_ducking = style.music.ducking
+        timeline.push_in = style.pacing.ken_burns
+        timeline.fonts_dir = Path(style.fonts_dir)
+        timeline.accent_color = style.accent_color
+        timeline.text_color = style.text_color
+        timeline.background_color = style.background_color
+        timeline.finishing_grain = style.finishing.grain
+        timeline.finishing_vignette = style.finishing.vignette
+        timeline.finishing_grade = style.finishing.grade
+        timeline.ember_overlay = style.finishing.ember_overlay
+        timeline.end_card = style.finishing.end_card
+        timeline.beat_sec = style.finishing.beat_sec
+        timeline.sfx_enabled = style.sfx.enabled
+        timeline.sfx_volume = style.sfx.volume
+        timeline.sfx_index = Path(style.sfx.library_index)
+        if timeline.palette:
+            timeline.accent_color = timeline.palette.get("accent", style.accent_color)
+            timeline.background_color = timeline.palette.get("black", style.background_color)
+            timeline.text_color = timeline.palette.get("white", style.text_color)
         timeline.ensure_ready()
         video_path = destination_dir / f"{platform_id}.{spec.container}"
         thumbnail = destination_dir / f"{platform_id}.jpg"

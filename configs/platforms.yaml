@@ -11,6 +11,8 @@ accounts:
     enabled: true
     publisher: youtube_data_api
     channel_label: primary
+    channel_name: Forged Story
+    channel_handle: "@ForgedStory"
     privacy: public
     made_for_kids: false
     category_id: "22"
@@ -26,6 +28,8 @@ accounts:
       {hook}
 
       {cta}
+
+      {channel_name} {channel_handle}
 
       {hashtags}
 

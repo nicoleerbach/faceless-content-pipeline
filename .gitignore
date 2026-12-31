@@ -34,6 +34,8 @@ library/broll/clips/*
 !library/broll/clips/.gitkeep
 library/broll/index.json
 !library/broll/index.example.json
+library/music/tracks/*
+!library/music/tracks/.gitkeep
 
 # Generated docs can be rebuilt; keep the committed living copy
 # docs/platforms.md is generated from configs/platforms_specs.yaml and committed

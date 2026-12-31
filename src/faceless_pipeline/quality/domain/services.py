@@ -18,7 +18,7 @@ class FactSupportPolicy:
             return GateResult("fact_support", False, "Research recorded no sources for this topic.")
         unsupported: list[str] = []
         for beat in beats:
-            if beat.get("role") == "cta":
+            if beat.get("role") in {"cta", "title_card", "question"}:
                 continue
             claim = str(beat.get("claim") or beat.get("text") or "").strip()
             source_ids = [str(item) for item in beat.get("source_ids") or []]
@@ -110,7 +110,7 @@ class VisualVarietyPolicy:
 
 
 class DisclosurePolicy:
-    REALISTIC_AI_SOURCES = {"higgsfield", "runway", "kling", "luma"}
+    REALISTIC_AI_SOURCES = {"higgsfield", "grok_imagine", "runway", "kling", "luma"}
 
     def needs_disclosure(self, clip_sources: list[str], realistic_flags: list[bool]) -> bool:
         if any(realistic_flags):
@@ -127,6 +127,44 @@ class DisclosurePolicy:
         if needs_disclosure:
             return GateResult("ai_disclosure", True, "Upload will disclose realistic synthetic visuals.")
         return GateResult("ai_disclosure", True, "No realistic AI visuals in this cut.")
+
+
+class StoryStructurePolicy:
+    def evaluate(self, *, beats: list[dict], script_mode: str) -> GateResult:
+        if script_mode == "cinematic_made":
+            roles = [str(beat.get("role")) for beat in beats]
+            process_count = roles.count("process")
+            if not beats or beats[0].get("role") != "opening" or beats[-1].get("role") != "loop":
+                return GateResult("story_structure", False, "Made story must open and loop on the same image.")
+            if "materials" not in roles or "surprise" not in roles or "in_use" not in roles:
+                return GateResult(
+                    "story_structure",
+                    False,
+                    "Made story is missing materials, surprise, or in-use beats.",
+                )
+            if not 3 <= process_count <= 5:
+                return GateResult("story_structure", False, "Made story needs 3 to 5 process steps.")
+            first = str(beats[0].get("text", "")).strip().lower()
+            last = str(beats[-1].get("text", "")).strip().lower()
+            shared = set(first.split()) & set(last.split())
+            if len(shared) < 1 and first not in last and last not in first:
+                return GateResult("story_structure", False, "Closing line does not loop back to the opening.")
+            return GateResult("story_structure", True, "Manufacturing story structure and loop line are present.")
+        if script_mode != "cinematic_story":
+            return GateResult("story_structure", True, "Explainer structure is unchanged.")
+        roles = [str(beat.get("role")) for beat in beats]
+        required = ["setup", "question", "epiphany", "resolution", "loop"]
+        missing = [role for role in required if role not in roles]
+        if missing:
+            return GateResult("story_structure", False, f"Missing story beats: {', '.join(missing)}")
+        first = str(beats[0].get("text", "")).strip().lower()
+        last = str(beats[-1].get("text", "")).strip().lower()
+        if not first or not last:
+            return GateResult("story_structure", False, "Loop line is empty.")
+        shared = set(first.split()) & set(last.split())
+        if len(shared) < 1 and first not in last and last not in first:
+            return GateResult("story_structure", False, "Closing line does not loop back to the opening.")
+        return GateResult("story_structure", True, "Micro-story structure and loop line are present.")
 
 
 class CadencePolicy:

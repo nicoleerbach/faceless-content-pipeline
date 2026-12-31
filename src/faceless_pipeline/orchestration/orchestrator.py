@@ -30,12 +30,14 @@ from faceless_pipeline.quality.domain.services import (
     DisclosurePolicy,
     FactSupportPolicy,
     NoveltyPolicy,
+    StoryStructurePolicy,
     VisualVarietyPolicy,
 )
 from faceless_pipeline.scripting.application.acl import topic_from_brief_payload
 from faceless_pipeline.shared_kernel.errors import QualityGateFailed
 from faceless_pipeline.shared_kernel.identity import NicheId, RunId
 from faceless_pipeline.shared_kernel.media import Duration
+from faceless_pipeline.shared_kernel.palette import lock_palette
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +125,8 @@ class PipelineOrchestrator:
             length = target_length_sec
             if length is None:
                 if self.services.dry_run:
-                    length = float(self.catalog.pipeline.runtime.dry_run_length_sec)
+                    style_length = self.catalog.style(style).dry_run_length_sec
+                    length = float(style_length or self.catalog.pipeline.runtime.dry_run_length_sec)
                 else:
                     length = float(self.catalog.spec(platforms[0]).preferred_length_sec)
             handoff = HandoffDocument(
@@ -216,6 +219,16 @@ class PipelineOrchestrator:
             selected_title=selected.candidate.title,
             topic_count=len(brief.topics),
         )
+        style = self.catalog.style(handoff.style)
+        locked = lock_palette(
+            topic_title=selected.candidate.title,
+            keywords=list(selected.candidate.keywords),
+            black=style.palette.black,
+            white=style.palette.white,
+            default_accent=style.palette.default_accent,
+            accents=style.palette.accents,
+        )
+        handoff.palette = locked.as_dict()
         handoff.status = "research_complete"
         store.write(handoff)
         logger.info("Research selected '%s'", selected.candidate.title)
@@ -235,6 +248,7 @@ class PipelineOrchestrator:
             target_length_sec=handoff.target_length_sec,
             prompt_template=prompt,
             destination_dir=run_dir / "script",
+            art_direction=self.catalog.style(handoff.style).art_direction,
         )
         handoff.script = ScriptHandoff(
             scripts={platform: str(run_dir / "script" / f"{platform}.json") for platform in scripts},
@@ -257,11 +271,15 @@ class PipelineOrchestrator:
         chain = list(style.visual_fallback_chain)
         policy = self.catalog.pipeline.cost_modes[handoff.cost_mode]
         if not policy.allow_ai_generation:
+            chain = [name for name in chain if name not in {"higgsfield", "grok_imagine"}]
+        if not style.higgsfield_upgrade:
             chain = [name for name in chain if name != "higgsfield"]
         if self.services.dry_run:
             chain = ["library"]
             if style.visual_mode == "labeled_diagram":
                 chain.append("diagram")
+            elif style.visual_mode == "cinematic":
+                chain.append("cinematic_placeholder")
             else:
                 if os.getenv("PEXELS_API_KEY", "").strip():
                     chain.append("pexels")
@@ -287,6 +305,8 @@ class PipelineOrchestrator:
             max_across_recent=self.catalog.pipeline.quality.max_clip_reuse_across_recent_videos,
             min_line_match=self.catalog.pipeline.quality.min_line_match_score,
             visual_mode=style.visual_mode,
+            art_direction=style.art_direction,
+            palette=handoff.palette,
         )
         pack_path = run_dir / "assets" / "pack.json"
         handoff.assets = AssetHandoff(
@@ -370,6 +390,12 @@ class PipelineOrchestrator:
                 sources=sources,
                 overlap_threshold=quality.fact_overlap_threshold,
                 similarity=self.services.similarity,
+            )
+        )
+        report.add(
+            StoryStructurePolicy().evaluate(
+                beats=script_payload.get("beats") or [],
+                script_mode=str(script_payload.get("script_mode") or "explainer"),
             )
         )
         report.add(

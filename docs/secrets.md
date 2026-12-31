@@ -40,8 +40,24 @@ repository secrets with the same names.
 | Secret | Used for |
 |---|---|
 | `ELEVENLABS_API_KEY` | Only if a voice in `configs/voices.yaml` sets `provider: elevenlabs` |
-| `HIGGSFIELD_API_KEY` | Optional AI video generation |
+| `XAI_API_KEY` | Primary cinematic visuals: Grok Imagine lite 720p image-to-video plus stills, and xAI dramatic TTS |
+| `HIGGSFIELD_API_KEY` | Optional upgrade only when `higgsfield_upgrade: true` |
+| `HIGGSFIELD_KEY_ID` | Optional Higgsfield key id if not using the combined key |
+| `HIGGSFIELD_KEY_SECRET` | Optional Higgsfield key secret |
 | `HIGGSFIELD_BASE_URL` | Higgsfield API base URL |
+| `HIGGSFIELD_VIDEO_MODEL` | Optional model path, default Wan 3.0 text-to-video |
+
+## Rough cinematic cost per 26s video
+
+The default per-video cap is $1.50.
+
+| Secret | Used for | Rough cost per video |
+|---|---|---|
+| `XAI_API_KEY` | Grok Imagine lite 720p image-to-video and stills | About $0.80-$1.20 |
+| `XAI_API_KEY` | xAI dramatic TTS | Under $0.01 |
+| `HIGGSFIELD_API_KEY` | Optional Higgsfield upgrade | About $1.50-$2.50, still limited by the $1.50 cap unless the cap is raised |
+| `ELEVENLABS_API_KEY` | Optional dramatic voice | About $0.03-$0.05 |
+| `LLM_API_KEY` | Live research and scripts | A few cents |
 
 ## GitHub Actions
 

@@ -32,6 +32,8 @@ class TopicCandidate:
     source: str
     notes: str = ""
     sources: tuple[SourceCitation, ...] = ()
+    materials: tuple[str, ...] = ()
+    process_steps: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.title.strip():

@@ -22,6 +22,8 @@ def candidate_from_seed(seed: SeedTopic) -> TopicCandidate:
         hook=seed.hook,
         keywords=tuple(seed.keywords),
         source="seed",
+        materials=tuple(seed.materials),
+        process_steps=tuple(seed.process_steps),
         sources=tuple(
             SourceCitation(
                 source_id=source.source_id,
