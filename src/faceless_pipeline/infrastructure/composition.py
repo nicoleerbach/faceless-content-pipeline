@@ -236,10 +236,17 @@ def _pack_providers(style, budget: CostBudget, root: Path) -> dict:
 
 
 def secrets_ready_for_live(channel_id: str | None = None, root: Path | None = None) -> bool:
-    """Live posting needs an LLM key and YouTube OAuth. TTS and stock have free defaults."""
-    if not os.getenv("LLM_API_KEY", "").strip():
-        return False
+    """Live posting needs YouTube OAuth, and an LLM key unless the script comes from a stored outline.
+
+    A reference-story channel builds its script from the outline in references/, so it
+    can run live without an LLM key (topic ranking and the vision review are then skipped
+    or mocked, and the quality report says so). TTS and stock have free defaults.
+    """
+    has_llm = bool(os.getenv("LLM_API_KEY", "").strip())
     if channel_id and root is not None:
-        channel = load_catalog(root).channel(channel_id)
+        catalog = load_catalog(root)
+        channel = catalog.channel(channel_id)
+        if not has_llm and catalog.niche(channel.niche_id).script.mode != "reference_story":
+            return False
         return resolve_youtube_secrets(channel.secrets).present()
-    return youtube_secrets_present()
+    return has_llm and youtube_secrets_present()
