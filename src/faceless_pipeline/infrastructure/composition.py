@@ -205,7 +205,7 @@ def build_services(
             },
             music=LibraryMusicCatalog(root / "library" / "music"),
         ),
-        render_cut=RenderMasterCut(FfmpegVideoAssembler()),
+        render_cut=RenderMasterCut(FfmpegVideoAssembler(project_root=root)),
         distribute=DistributeCuts(publishers),
         record_run=RecordRun(JsonlRunLedger(root / catalog.pipeline.paths.runs / "history.jsonl")),
         dry_run=dry_run,

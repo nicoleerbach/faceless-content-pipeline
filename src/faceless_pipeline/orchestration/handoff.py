@@ -51,6 +51,8 @@ class ProductionCutHandoff(BaseModel):
     video_path: str
     thumbnail_path: str
     duration_sec: float
+    # Style pack renders: the render's own evidence file (scenes, motion checks, stills).
+    evidence_path: str = ""
 
 
 class ProductionHandoff(BaseModel):

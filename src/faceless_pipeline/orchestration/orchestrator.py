@@ -33,7 +33,8 @@ from faceless_pipeline.orchestration.handoff import (
     ScriptHandoff,
 )
 from faceless_pipeline.orchestration.retry import with_retries
-from faceless_pipeline.quality.domain.model import GateResult, QualityReport, SourceCitation
+from faceless_pipeline.quality.domain.model import QualityReport, SourceCitation
+from faceless_pipeline.quality.domain.render_evidence import MotionReadabilityPolicy, StyleReferencePolicy
 from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
 from faceless_pipeline.quality.domain.services import (
     CadencePolicy,
@@ -439,6 +440,7 @@ class PipelineOrchestrator:
                 video_path=str(master.video_path),
                 thumbnail_path=str(master.thumbnail_path),
                 duration_sec=master.duration.seconds,
+                evidence_path=str(master.evidence_path or ""),
             )
         handoff.production = ProductionHandoff(cuts=cuts)
         handoff.status = "production_complete"
@@ -706,16 +708,33 @@ class PipelineOrchestrator:
         )
         scenes = list(pack.get("scenes") or [])
         style = self.catalog.style(handoff.style)
-        pack_work = video_path.parent / "ffmpeg_work"
-        pack_manifest = _load_json_list(pack_work / "pack_manifest.json") if style.style_pack else []
+        pack_manifest: list[dict] = []
         references: list[Path] = []
+        min_style = 0.0
         if style.style_pack:
-            pack_report = json.loads((pack_work / "pack_report.json").read_text(encoding="utf-8"))
-            report.add(_pack_motion_gate(pack_report))
-            stills = sorted(pack_work.glob("stills/scene_[0-9][0-9].png"))
+            # Production owns the evidence; quality reads it through the handoff.
+            cut = handoff.production.cuts[handoff.platforms[0]]
+            evidence = _load_render_evidence(cut.evidence_path)
+            report.add(
+                MotionReadabilityPolicy().evaluate(
+                    scene_count=int(evidence.get("scene_count") or 0),
+                    checks=evidence.get("motion_checks") or [],
+                )
+            )
+            pack_manifest = list(evidence.get("scenes") or [])
+            stills = [Path(path) for path in evidence.get("stills") or [] if Path(path).exists()]
             if stills:
                 frames = stills
-            references = [path for path in load_style_pack(style.style_pack, self.root).references if path.exists()]
+            references = [Path(path) for path in evidence.get("references") or [] if Path(path).exists()]
+            report.add(
+                StyleReferencePolicy().evaluate(
+                    declared=int(evidence.get("references_declared") or 0),
+                    available=len(references),
+                    dry_run=handoff.dry_run,
+                )
+            )
+            if references:
+                min_style = float(evidence.get("vision_min_style") or 0.0)
         layout_frames = []
         for index, frame_path in enumerate(frames):
             scene = scenes[index] if index < len(scenes) else {}
@@ -774,9 +793,7 @@ class PipelineOrchestrator:
                     min_subject=quality.vision_min_subject,
                     min_text=quality.vision_min_text,
                     min_overall=quality.vision_min_overall,
-                    min_style=load_style_pack(style.style_pack, self.root).vision_min_style
-                    if style.style_pack and references
-                    else 0.0,
+                    min_style=min_style,
                 )
             )
         report_path = run_dir / "quality" / "report.json"
@@ -1033,21 +1050,16 @@ def _voice_duration(path: Path) -> float:
         return 0.0
 
 
-def _load_json_list(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    return list(payload) if isinstance(payload, list) else []
+def _load_render_evidence(path: str) -> dict:
+    """The render's own evidence, read through the production handoff. Missing means empty."""
 
-
-def _pack_motion_gate(pack_report: dict) -> GateResult:
-    """Words must stay readable while the scene animates, not only once it settles."""
-
-    cluttered = [item for item in pack_report.get("checks") or [] if not item.get("mid_motion_ok", True)]
-    if cluttered:
-        scenes = ", ".join(str(item.get("scene")) for item in cluttered)
-        return GateResult("pack_motion", False, f"Moving artwork covers the headline mid-motion in scene {scenes}.")
-    return GateResult("pack_motion", True, "Headlines stay readable while scenes animate.")
+    if not path or not Path(path).is_file():
+        return {}
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+    return payload if isinstance(payload, dict) else {}
 
 
 def _numbers_to_check(beats: list[dict]) -> list[dict]:

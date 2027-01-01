@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -18,11 +19,10 @@ from faceless_pipeline.stylepacks.render import render_pack_video
 logger = logging.getLogger(__name__)
 
 
-def render_pack_cut(timeline: Timeline, destination: Path, thumbnail: Path, work: Path) -> MasterCut:
+def render_pack_cut(timeline: Timeline, destination: Path, thumbnail: Path, work: Path, *, root: Path) -> MasterCut:
     # Imported here so the old assembler and this one share helpers without a cycle.
     from faceless_pipeline.infrastructure.ffmpeg_assembler import _mix_audio, _normalize_loudness, _probe_duration
 
-    root = timeline.pack_root or Path.cwd()
     pack = load_style_pack(timeline.style_pack, root)
     scenes = list(timeline.scenes)
     if len(scenes) > pack.timing.max_scenes:
@@ -63,6 +63,12 @@ def render_pack_cut(timeline: Timeline, destination: Path, thumbnail: Path, work
         max_total_sec=max_total,
     )
     picture = work / "pack_picture.mp4"
+    # A rerender with fewer scenes must not leave the last render's frames behind.
+    for stale in (work / "stills", work / "cutouts"):
+        if stale.is_dir():
+            shutil.rmtree(stale)
+    for stale_file in ("pack_manifest.json", "pack_report.json", "render_evidence.json"):
+        (work / stale_file).unlink(missing_ok=True)
     result = render_pack_video(
         pack=pack,
         scenes=scenes,
@@ -124,6 +130,25 @@ def render_pack_cut(timeline: Timeline, destination: Path, thumbnail: Path, work
     report["object"] = object_name
     report["palette"] = {"paper": palette.paper, "ink": palette.ink, "accent": palette.accent, "second": palette.second}
     (work / "pack_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    evidence = work / "render_evidence.json"
+    evidence.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "pack": pack.pack_id,
+                "scene_count": len(scenes),
+                "scenes": result.manifest,
+                "motion_checks": report.get("checks") or [],
+                "stills": [str(path) for path in result.stills],
+                "references": [str(path) for path in pack.references if path.exists()],
+                "references_declared": len(pack.references),
+                "vision_min_style": pack.vision_min_style,
+            },
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
     duration = _probe_duration(destination)
     return MasterCut(
         platform_id=timeline.platform_id,
@@ -131,4 +156,5 @@ def render_pack_cut(timeline: Timeline, destination: Path, thumbnail: Path, work
         thumbnail_path=thumbnail,
         duration=Duration(max(duration, 1.0)),
         frame=timeline.frame,
+        evidence_path=evidence,
     )

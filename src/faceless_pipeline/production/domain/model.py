@@ -58,7 +58,6 @@ class Timeline:
     sfx_volume: float = 0.34
     sfx_index: Path | None = None
     style_pack: str = ""
-    pack_root: Path | None = None
 
     def ensure_ready(self) -> None:
         if not self.shots:
@@ -78,3 +77,7 @@ class MasterCut:
     thumbnail_path: Path
     duration: Duration
     frame: FrameSize
+    # Render evidence for quality review (style pack renders): one file that
+    # lists this render's scenes, motion checks and stills. Quality reads it
+    # through the handoff instead of looking inside the renderer's work folder.
+    evidence_path: Path | None = None
