@@ -114,7 +114,7 @@ class R2Store:
         probe_key = "checks/private-media-check.txt"
         with _temp_file("ok") as path:
             self._aws("s3", "cp", str(path), self._uri(probe_key))
-        listed = self._aws("s3", "ls", self._uri("checks/")).stdout
+        listed = self._aws("s3", "ls", self._uri(probe_key)).stdout
         self._aws("s3", "rm", self._uri(probe_key))
         if "private-media-check.txt" not in listed:
             raise RuntimeError("wrote a test file but could not list it")

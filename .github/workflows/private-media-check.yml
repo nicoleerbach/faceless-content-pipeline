@@ -2,7 +2,7 @@ name: Private media check
 
 # Writes one tiny test file to the private media bucket, lists it and deletes
 # it, to prove the storage key works. Costs nothing. Run it by hand from the
-# Actions tab after changing the key (or the bucket).
+# Actions tab after changing the key (or the bucket)
 on:
   workflow_dispatch:
   push:
