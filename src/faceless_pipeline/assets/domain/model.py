@@ -41,6 +41,11 @@ class BrollClip:
         return overlap / len(needles)
 
 
+# Stand-ins drawn for dry runs. They mark where a real picture goes, so they are
+# never stored in the library or reused: a live run must not pick one up.
+STAND_IN_SOURCES = frozenset({"procedural", "cinematic_placeholder", "pack_placeholder"})
+
+
 @dataclass
 class BrollLibrary:
     """Aggregate: reusable clips plus the search index."""

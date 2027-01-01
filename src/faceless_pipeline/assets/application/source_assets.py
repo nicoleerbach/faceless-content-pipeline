@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from faceless_pipeline.assets.application.acl import AssetScriptView
-from faceless_pipeline.assets.domain.model import AssetPack, CaptionCue, VisualNeed
+from faceless_pipeline.assets.domain.model import STAND_IN_SOURCES, AssetPack, CaptionCue, VisualNeed
 from faceless_pipeline.assets.domain.ports import (
     BrollLibraryRepository,
     MusicCatalog,
@@ -72,6 +72,8 @@ class SourceAssets:
         title_card_windows = _title_card_windows(script.beats, voiceover.duration.seconds)
 
         library = self.library_repo.load()
+        # Drop stand-ins an older dry run may have stored, so they are never reused.
+        library.clips = [clip for clip in library.clips if clip.source not in STAND_IN_SOURCES]
         frame = FrameSize(spec.width, spec.height)
         queries = script.visual_queries or ["abstract background"]
         per_clip = Duration(max(style.pacing.clip_min_sec, voiceover.duration.seconds / max(len(queries), 1)))
@@ -122,8 +124,11 @@ class SourceAssets:
                     }
                     | used,
                 )
-                stored = self.library_repo.ingest_file(clip.path, clip)
-                library.ingest(stored)
+                if clip.source in STAND_IN_SOURCES:
+                    stored = clip  # used for this run only, never stored for reuse
+                else:
+                    stored = self.library_repo.ingest_file(clip.path, clip)
+                    library.ingest(stored)
                 pack.generated_clip_ids.append(stored.clip_id)
                 clip = stored
             else:

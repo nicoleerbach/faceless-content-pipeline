@@ -2,7 +2,7 @@ name: First video run (one-off)
 
 # One-off run of the Forged Story channel from this branch, because the daily
 # workflow is switched off until the first video is approved (issue #9).
-# Held for review and uploaded as private. Removed again right after.
+# Held for review and uploaded as private; removed again right after.
 # No LLM key: the script comes straight from references/object_origins/baseball.yaml,
 # and the vision review is skipped with a note, since a person reviews first.
 on:
