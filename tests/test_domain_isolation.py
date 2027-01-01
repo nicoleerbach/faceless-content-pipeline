@@ -3,6 +3,7 @@ from pathlib import Path
 
 DOMAIN_ROOTS = [
     Path("src/faceless_pipeline/channels/domain"),
+    Path("src/faceless_pipeline/planning/domain"),
     Path("src/faceless_pipeline/research/domain"),
     Path("src/faceless_pipeline/scripting/domain"),
     Path("src/faceless_pipeline/assets/domain"),

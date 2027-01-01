@@ -9,6 +9,7 @@ Infrastructure adapters sit outside the domain.
 | Context | Ubiquitous language | Aggregate | Responsibility |
 |---|---|---|---|
 | Channels | Channel, source strategy, secret prefix | `Channel` | Bind niche, source material, branding, cadence, and credentials |
+| Content planning | Content plan, profile, limits, destination | `ContentPlan` | Settle every content choice for one episode before any provider is called. Not used by live runs yet |
 | Topic discovery | Topic, hook, research brief | `ResearchBrief` | Harvest and rank topics for a niche |
 | Scripting | Beat, word budget, platform script | `PlatformScript` | Write a platform-aware spoken script |
 | Asset sourcing | Visual need, B-roll clip, asset pack | `BrollLibrary`, `AssetPack` | Voice, library-first visuals, captions, music |
@@ -63,6 +64,35 @@ Rules:
 - `infrastructure/composition.py` is the composition root that wires adapters.
 - Config files are the reuse mechanism. A new niche or platform should not
   require a new pipeline.
+
+## Content planning
+
+`ResolveContentPlan` takes a channel and the requested destinations and returns
+one immutable plan. The source, style, cost mode and cost figures are shared.
+Voice, language, profanity and length are settled per destination.
+
+Two kinds of reusable profile are selected independently. A creative profile
+applies to the whole episode. A platform profile belongs to one platform, is
+pinned per destination, and may set only language, profanity, target length and
+length limits. Each is chosen by exact version. A request may name either kind;
+whatever it leaves out falls back to the channel's selection.
+
+Settings layer in this order, and the later one wins: defaults, creative
+profiles as listed, platform profile, channel, the channel's platform override.
+A platform override may set only voice, language, profanity and target length.
+
+Limits never layer. Every length and cost limit from the platform, channel,
+profiles, style and pipeline applies, so the strictest wins and nothing can
+relax a channel floor. Rules that cannot all hold reject the plan. A platform
+profile whose length limit is looser than its platform's or the channel's is
+rejected outright, so leave out any limit it does not tighten.
+
+A channel selects its profiles in an optional `content` block in
+`configs/channels.yaml`. Creative profiles live in an optional
+`configs/content_profiles.yaml`, platform profiles in an optional
+`configs/platform_profiles.yaml`. None of these exist in the checked-in config,
+and live runs do not use them until plans are wired in (build chunk C2).
+`tests/fixtures/animated_storytelling/overlay.yaml` shows the format.
 
 ## Handoff isolation
 

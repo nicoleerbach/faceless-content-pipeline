@@ -15,17 +15,17 @@ def choose_style(
     requested_style: str | None = None,
 ) -> str:
     if requested_style:
-        return _require_style(requested_style, styles)
+        return resolve_style_id(requested_style, styles)
     if channel and channel.style_variation:
-        allowed = [_require_style(style_id, styles) for style_id in channel.allowed_styles]
+        allowed = [resolve_style_id(style_id, styles) for style_id in channel.allowed_styles]
         return allowed[(video_index - 1) % len(allowed)]
     if channel and channel.style != "auto":
-        return _require_style(channel.style, styles)
+        return resolve_style_id(channel.style, styles)
     if locked_style:
-        return _require_style(locked_style, styles)
+        return resolve_style_id(locked_style, styles)
     if channel and channel.style == "auto":
         return best_fit_style(niche, styles)
-    return _require_style(niche.default_style, styles)
+    return resolve_style_id(niche.default_style, styles)
 
 
 def best_fit_style(niche: NicheConfig, styles: dict[str, StyleConfig]) -> str:
@@ -42,7 +42,7 @@ def best_fit_style(niche: NicheConfig, styles: dict[str, StyleConfig]) -> str:
     return ranked[0]
 
 
-def _require_style(style_id: str, styles: dict[str, StyleConfig]) -> str:
+def resolve_style_id(style_id: str, styles: dict[str, StyleConfig]) -> str:
     resolved = "forged_story" if style_id == "cinematic_story" else style_id
     if resolved not in styles:
         known = ", ".join(sorted(styles))

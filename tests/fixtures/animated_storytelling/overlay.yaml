@@ -1,0 +1,115 @@
+# Offline test fixture. Each top-level key is merged over the config file of the
+# same name in a disposable workspace. Nothing here is a live channel.
+#
+# The checked-in limits (60s per platform, $1.50 per video) cannot hold this
+# format, so the fixture raises them. These are test values, not verified
+# platform rules.
+
+content_profiles:
+  schema_version: "1.0"
+  profiles:
+    animated_storytelling:
+      1:
+        settings:
+          style: dark_cinematic
+          profanity: mild
+          target_length_sec: 75
+      2:
+        settings:
+          style: dark_cinematic
+          language: en-US
+          profanity: mild
+          target_length_sec: 90
+          target_cost_usd: 1.80
+
+platform_profiles:
+  schema_version: "1.0"
+  profiles:
+    shorts_long:
+      1:
+        platform: youtube_shorts
+        settings: {target_length_sec: 100}
+    tiktok_long:
+      1:
+        platform: tiktok
+        settings: {profanity: mild, target_length_sec: 70}
+        limits: {min_length_sec: 61}
+      2:
+        platform: tiktok
+        settings: {profanity: none, target_length_sec: 75}
+        limits: {min_length_sec: 61, max_length_sec: 120}
+
+channels:
+  channels:
+    fixture_stories:
+      enabled: false
+      display_name: Fixture Stories
+      niche: fixture_awkward_stories
+      platforms: [youtube_shorts, tiktok]
+      style: auto
+      voice: narrator_calm
+      cost_mode: quality
+      cost_cap_usd: 2.00
+      source:
+        strategy: document_folder
+        path: references/fixture_stories
+      branding:
+        channel_name: Fixture Stories
+      secrets:
+        prefix: YOUTUBE_FIXTURE_STORIES
+      content:
+        profiles:
+          - id: animated_storytelling
+            version: 2
+        platform_profiles:
+          tiktok: {id: tiktok_long, version: 1}
+        min_length_sec: 61
+        platform_overrides:
+          tiktok:
+            language: es-US
+            voice: fixture_narrator_es
+            profanity: strong
+            target_length_sec: 80
+
+niches:
+  niches:
+    fixture_awkward_stories:
+      display_name: Fixture Awkward Stories
+      description: Offline fixture niche.
+      default_style: clean_modern
+      default_voice: narrator_calm
+      default_platforms: [youtube_shorts, tiktok]
+      keywords: [awkward]
+      tags: [facts]
+      seed_topics: []
+      research:
+        sources: []
+        recency_days: 30
+        ranking_weights: {novelty: 0.25, niche_fit: 0.25, hook_strength: 0.25, safety: 0.25}
+      script:
+        prompt: prompts/script/v1.md
+        tone: dry
+        cta: ""
+
+voices:
+  voices:
+    fixture_narrator_es:
+      display_name: Fixture Spanish Narrator
+      provider: mock
+      provider_voice_id: mock-es
+      language: es
+      speaking_rate: 1.0
+      mock: {words_per_minute: 145, tone_hz: 196}
+
+platforms_specs:
+  platforms:
+    youtube_shorts: {max_length_sec: 180}
+    tiktok: {max_length_sec: 180}
+
+styles:
+  styles:
+    dark_cinematic: {cost_cap_usd: 2.50}
+
+pipeline:
+  providers:
+    visuals: {max_usd_per_video: 3.00}
