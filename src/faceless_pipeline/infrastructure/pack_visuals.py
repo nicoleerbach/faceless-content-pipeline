@@ -165,7 +165,7 @@ def higgsfield_still(
     lets the pipeline fall through to its next visual source.
     """
 
-    base = os.getenv("HIGGSFIELD_BASE_URL", "https://api.higgsfield.ai").rstrip("/")
+    base = (os.getenv("HIGGSFIELD_BASE_URL", "").strip() or "https://api.higgsfield.ai").rstrip("/")
     headers = {
         "Authorization": f"Key {token}",
         "Content-Type": "application/json",
