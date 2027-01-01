@@ -4,9 +4,6 @@ name: Higgsfield key check
 # prove the key works. Run it by hand from the Actions tab after changing the key.
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/style-packs-how-its-made]
-    paths: [.github/workflows/higgsfield-key-check.yml]
 
 permissions:
   contents: read
