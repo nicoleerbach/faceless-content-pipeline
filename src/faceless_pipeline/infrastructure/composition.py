@@ -153,6 +153,7 @@ def build_services(
                 client_id_env=resolved.client_id_env if resolved else "YOUTUBE_CLIENT_ID",
                 client_secret_env=resolved.client_secret_env if resolved else "YOUTUBE_CLIENT_SECRET",
                 refresh_token_env=resolved.refresh_token_env if resolved else "YOUTUBE_REFRESH_TOKEN",
+                expected_handle=channel.handle if channel else "",
             )
             if (not dry_run and youtube_ready)
             else DryRunPublisher("youtube_shorts")
