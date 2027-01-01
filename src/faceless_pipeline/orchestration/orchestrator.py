@@ -731,6 +731,7 @@ class PipelineOrchestrator:
                     declared=int(evidence.get("references_declared") or 0),
                     available=len(references),
                     dry_run=handoff.dry_run,
+                    human_review=handoff.review_mode,
                 )
             )
             if references:

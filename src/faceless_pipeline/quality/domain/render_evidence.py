@@ -45,9 +45,16 @@ class StyleReferencePolicy:
 
     name = "style_reference"
 
-    def evaluate(self, *, declared: int, available: int, dry_run: bool) -> GateResult:
+    def evaluate(self, *, declared: int, available: int, dry_run: bool, human_review: bool = False) -> GateResult:
         if declared == 0 or available > 0:
             return GateResult(self.name, True, f"{available} of {declared} reference frames available.")
+        if human_review and not dry_run:
+            # A person looks before anything goes public, so say so plainly instead of blocking.
+            return GateResult(
+                self.name,
+                True,
+                "Style match skipped: reference frames are missing. Check the look by eye before publishing.",
+            )
         if dry_run:
             return GateResult(
                 self.name, True, "Reference frames are private and absent; style match skipped in a dry run."

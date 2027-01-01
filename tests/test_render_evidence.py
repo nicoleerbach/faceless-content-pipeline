@@ -37,6 +37,8 @@ def test_missing_reference_frames_block_a_live_run_but_not_a_dry_run():
     assert policy.evaluate(declared=5, available=0, dry_run=True).passed
     assert policy.evaluate(declared=5, available=5, dry_run=False).passed
     assert policy.evaluate(declared=0, available=0, dry_run=False).passed
+    held = policy.evaluate(declared=5, available=0, dry_run=False, human_review=True)
+    assert held.passed and "skipped" in held.detail
 
 
 def _timeline(scenes):
