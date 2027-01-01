@@ -38,12 +38,12 @@ texture:
   grain: 0.035
 
 type:
-  setup: {file: Inter-Regular.ttf, size: 96, min_size: 66, line_gap: 1.10}
-  hero: {file: PlayfairDisplay-Italic-VF.ttf, variation: Bold Italic, size: 270, min_size: 150}
+  setup: {file: Inter-VF.ttf, variation: "wght=300,opsz=32", size: 84, min_size: 62, line_gap: 1.08}
+  hero: {file: PlayfairDisplay-Italic-VF.ttf, variation: Black Italic, size: 310, min_size: 150}
   text_top: 232
   text_bottom: 660
   side_margin: 72
-  max_setup_words_per_line: 5
+  max_setup_words_per_line: 6
 
 chrome:
   header: "How {a_object} is made"
@@ -51,7 +51,7 @@ chrome:
   file: Inter-Medium.ttf
   size: 34
   header_y: 124
-  progress: {kind: chevrons, count: 34, y: 168, size: 26}
+  progress: {kind: chevrons, count: 34, y: 170, size: 30}
 
 recipes: [hero_drop, rain_pile, tick_ring, accent_disc, tile_grid, count_up, day_row, stamp, layers, hand_reveal]
 recipe_hints:
@@ -70,9 +70,11 @@ images:
   # {subject} is the beat's visual_query; {accent_detail} comes from the topic palette.
   prompt: >-
     {subject}. The subject is a dramatic high-contrast black and white studio photograph,
-    subtle film grain, editorial magazine collage cutout with clean edges; ONLY {accent_detail}
-    vivid crimson red. It is isolated on a flat, evenly lit, solid chroma-key green background
-    (#00B140), nothing else in frame. Anatomically correct hands if any. No text, no logo, no shadow.
+    subtle film grain, editorial magazine collage cutout with clean edges. Everything is black and
+    white; only {accent_detail}, if they are in the picture, are vivid crimson red. It is isolated on a flat, evenly lit, solid chroma-key green background
+    (#00B140), nothing else in frame. Show the subject exactly as it is at that step: a part made
+    before the final stage looks unfinished, with none of the finished object's features. Anatomically
+    correct hands if any. No text, no logo, no shadow.
   aspect_ratio: "1:1"
   treatment: grayscale_keep_accent
   cost_usd: 0.02
@@ -104,6 +106,8 @@ script_rules: |
   - visual_query is a concrete photo subject that names the object, for example
     "two hands hand-sewing a baseball with needle and red thread" or "a single cork and rubber baseball core".
     Never a scene with text, logos or more than one idea.
+  - For a part made before the last step, visual_query says what it does not have yet, for example
+    "a plain round cork sphere, no leather cover, no stitches" or "a smooth black rubber sphere, no stitches".
   - Put a number in counter_value when the impact word is a number, otherwise null.
   - Pick layout from the scene recipes below, matched to what the line means. Never use the same recipe twice in a row.
   - Every number must come from the sources or reference outline. Do not round or change numbers.

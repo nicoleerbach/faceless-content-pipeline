@@ -33,12 +33,28 @@ class TextLayout:
 
 @lru_cache(maxsize=256)
 def load_font(path: str, size: int, variation: str = "") -> ImageFont.FreeTypeFont:
+    """Load a font; ``variation`` is a named instance ("Bold Italic") or axes ("wght=300,opsz=32")."""
+
     font = ImageFont.truetype(path, size)
-    if variation:
-        try:
+    if not variation:
+        return font
+    try:
+        if "=" in variation:
+            wanted = {}
+            for part in variation.split(","):
+                key, _, value = part.partition("=")
+                wanted[key.strip().lower()] = float(value)
+            tags = {"weight": "wght", "optical size": "opsz", "width": "wdth", "slant": "slnt", "italic": "ital"}
+            values = []
+            for axis in font.get_variation_axes():
+                name = axis["name"].decode() if isinstance(axis["name"], bytes) else str(axis["name"])
+                tag = tags.get(name.lower(), name.lower())
+                values.append(wanted.get(tag, axis.get("default", axis["minimum"])))
+            font.set_variation_by_axes(values)
+        else:
             font.set_variation_by_name(variation)
-        except (OSError, ValueError):
-            pass
+    except (OSError, ValueError, KeyError):
+        pass
     return font
 
 
@@ -78,6 +94,7 @@ def layout_headline(
     margin: int,
     max_words_per_line: int,
     line_gap: float = 1.12,
+    setup_variation: str = "",
 ) -> TextLayout:
     before, hero_text, after = split_hero(text, hero)
     max_width = width - 2 * margin
@@ -98,6 +115,7 @@ def layout_headline(
             max_width,
             max_words_per_line,
             line_gap,
+            setup_variation,
         )
         height = layout.box[3] - layout.box[1]
         widest = layout.box[2] - layout.box[0]
@@ -126,8 +144,9 @@ def _try_layout(
     max_width: int,
     max_words: int,
     line_gap: float,
+    setup_variation: str = "",
 ) -> TextLayout:
-    s_font = load_font(str(setup_font), s_size)
+    s_font = load_font(str(setup_font), s_size, setup_variation)
     h_font = load_font(str(hero_font), h_size, hero_variation)
     while _width(hero_text, h_font) > max_width and h_size > 40:
         h_size = int(h_size * 0.92)
@@ -140,7 +159,9 @@ def _try_layout(
         if word[-1:] in ".,;:!?" or len(lead) == 2:
             break
         lead.insert(0, word)
-    if lead and len(lead) < len(before):
+    # Only when the setup would wrap anyway: "Then it dries for" stays whole on its line.
+    fits_one_line = len(before) <= max_words and _width(" ".join(before), s_font) <= max_width
+    if lead and len(lead) < len(before) and not fits_one_line:
         lead_text = " ".join(lead)
         tail_text = " ".join(after) if 0 < len(after) <= 2 else ""
         needed = _width(lead_text, s_font) + gap + _width(hero_text, h_font)
@@ -186,7 +207,7 @@ def _try_layout(
                     role=role,
                     font_path=str(hero_font if role == "hero" else setup_font),
                     size=h_size if role == "hero" else s_size,
-                    variation=hero_variation if role == "hero" else "",
+                    variation=hero_variation if role == "hero" else setup_variation,
                     x=x,
                     baseline=baseline,
                     box=box,

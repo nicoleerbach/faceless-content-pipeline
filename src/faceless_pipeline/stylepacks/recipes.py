@@ -166,7 +166,7 @@ class AccentDisc(Recipe):
     def draw(self, canvas, ctx, t):
         x0, y0, x1, y1 = ctx.region
         cx, cy = ctx.width // 2, y0 + int((y1 - y0) * 0.5)
-        radius = int(min(x1 - x0, y1 - y0) * 0.36 * ctx.scale)
+        radius = int(min(x1 - x0, y1 - y0) * 0.45 * ctx.scale)
         grow = ease_out_back(t / 0.36, 1.4)
         draw = ImageDraw.Draw(canvas)
         r = int(radius * grow)
@@ -176,13 +176,13 @@ class AccentDisc(Recipe):
                 fill=ctx.colors["accent"] if ctx.background_role != "accent" else ctx.colors["paper"],
             )
         ring = int(radius * 1.2)
-        count = 44
-        shown = int(count * min(1.0, t / max(ctx.duration * 0.6, 0.1)))
+        count = 84
+        shown = int(count * min(1.0, t / max(ctx.duration * 0.45, 0.1)))
         spin = t * 0.25
         for index in range(shown):
             angle = 2 * math.pi * index / count + spin
             _chevron(
-                draw, cx + ring * math.cos(angle), cy + ring * math.sin(angle), angle + math.pi / 2, 14, ctx.pop_color()
+                draw, cx + ring * math.cos(angle), cy + ring * math.sin(angle), angle + math.pi / 2, int(28 * ctx.scale), ctx.pop_color(), width=max(3, int(6 * ctx.scale))
             )
         HandReveal().draw(canvas, ctx, max(0.0, t - 0.12))
 
@@ -190,7 +190,7 @@ class AccentDisc(Recipe):
         box = HandReveal().settled_box(ctx)
         x0, y0, x1, y1 = ctx.region
         cy = y0 + int((y1 - y0) * 0.5)
-        ring = int(min(x1 - x0, y1 - y0) * 0.36 * ctx.scale * 1.2) + 16
+        ring = int(min(x1 - x0, y1 - y0) * 0.45 * ctx.scale * 1.16) + 20
         return (min(box[0], ctx.width // 2 - ring), min(box[1], cy - ring), max(box[2], ctx.width // 2 + ring), box[3])
 
 
@@ -209,10 +209,10 @@ class TickRing(Recipe):
         cx, cy, radius = self._geometry(ctx)
         draw = ImageDraw.Draw(canvas)
         count = 40
-        shown = int(count * min(1.0, t / max(ctx.duration * 0.8, 0.1)))
+        shown = int(count * min(1.0, t / max(ctx.duration * 0.55, 0.1)))
         for index in range(shown):
             angle = -math.pi / 2 + 2 * math.pi * index / count
-            inner, outer = radius * 0.86, radius * 1.02
+            inner, outer = radius * 0.82, radius * 1.02
             draw.line(
                 (
                     cx + inner * math.cos(angle),
@@ -221,7 +221,7 @@ class TickRing(Recipe):
                     cy + outer * math.sin(angle),
                 ),
                 fill=ctx.pop_color(),
-                width=9,
+                width=12,
             )
         image = ctx.fitted("dial", int(radius * 1.45), int(radius * 1.45))
         pop = ease_out_back(t / 0.3, 1.3)
@@ -241,8 +241,8 @@ class TileGrid(Recipe):
 
     def _tiles(self, ctx):
         x0, y0, x1, y1 = ctx.region
-        size = int(96 * ctx.scale)
-        gap = int(size * 0.14)
+        size = int(62 * ctx.scale)
+        gap = int(size * 0.1)
         step = size + gap
         cols = ctx.width // step + 2
         rows = (ctx.height - y0) // step + 1
@@ -252,12 +252,12 @@ class TileGrid(Recipe):
     def draw(self, canvas, ctx, t):
         size, step, cols, rows, offset_x, top = self._tiles(ctx)
         tile = ctx.fitted("tile", size, size)
-        fill_time = max(ctx.duration * 0.55, 0.3)
+        fill_time = max(ctx.duration * 0.45, 0.3)
         for row in range(rows):
             appear = fill_time * row / max(rows, 1)
             if t < appear:
                 break
-            local = min(1.0, (t - appear) / 0.12)
+            local = min(1.0, (t - appear) / 0.1)
             scaled = tile if local >= 1 else _scaled(tile, 0.5 + 0.5 * local)
             for col in range(cols):
                 x = offset_x + col * step + (step - scaled.width) // 2
@@ -279,15 +279,18 @@ class RainPile(Recipe):
         if "rain" in ctx.cache:
             return ctx.cache["rain"]
         rng = np.random.default_rng(ctx.seed)
-        size = int(104 * ctx.scale)
-        cols = ctx.width // int(size * 0.92) + 1
+        size = int(150 * ctx.scale)
         items = []
-        for row in range(4):
-            for col in range(cols):
-                x = int(col * size * 0.92 + (size * 0.46 if row % 2 else 0) - size * 0.3 + rng.integers(-8, 8))
-                y = ctx.height - size * (row + 1) * 0.86 + rng.integers(-6, 6)
-                items.append((x, int(y), float(rng.uniform(0.0, 1.1)) + row * 0.18))
-        airborne = [(int(rng.integers(0, ctx.width - size)), float(rng.uniform(0, 1.6))) for _ in range(12)]
+        # A loose heap: fuller in the middle, scattered at the edges.
+        for _ in range(70):
+            x = int(rng.uniform(-size * 0.3, ctx.width - size * 0.7))
+            centre = 1 - abs((x + size / 2) / ctx.width - 0.5) * 1.2
+            height = size * (1.2 + 2.6 * max(centre, 0.15))
+            y = int(ctx.height - size * 0.7 - rng.uniform(0, height))
+            items.append((x, y, float(rng.uniform(0.0, 1.0)) + (ctx.height - y) / ctx.height * 0.6))
+        airborne = [
+            (int(rng.integers(-size // 3, ctx.width - size // 2)), float(rng.uniform(0, 1.6))) for _ in range(16)
+        ]
         ctx.cache["rain"] = (size, items, airborne)
         return ctx.cache["rain"]
 
@@ -304,7 +307,7 @@ class RainPile(Recipe):
         cycle = 1.6
         for x, phase in airborne:
             local = ((t + phase) % cycle) / cycle
-            y = -size + (ctx.height * 0.7) * local
+            y = -size + (ctx.height * 0.8) * local
             _paste(canvas, tile, x, int(y), _fade_in_text_band(y, size, text_bottom) * min(1.0, t / 0.2))
 
     def settled_box(self, ctx):
@@ -458,12 +461,12 @@ class Layers(Recipe):
         return (cx - r, cy - r, cx + r, cy + r)
 
 
-def _chevron(draw: ImageDraw.ImageDraw, x: float, y: float, angle: float, size: float, color) -> None:
+def _chevron(draw: ImageDraw.ImageDraw, x: float, y: float, angle: float, size: float, color, width: int = 4) -> None:
     tip = (x + size * 0.5 * math.cos(angle), y + size * 0.5 * math.sin(angle))
     back = angle + math.pi
     left = (x + size * 0.6 * math.cos(back - 0.9), y + size * 0.6 * math.sin(back - 0.9))
     right = (x + size * 0.6 * math.cos(back + 0.9), y + size * 0.6 * math.sin(back + 0.9))
-    draw.line((left, tip, right), fill=color, width=4, joint="curve")
+    draw.line((left, tip, right), fill=color, width=width, joint="curve")
 
 
 def _fade_in_text_band(y: float, size: int, text_bottom: int) -> float:

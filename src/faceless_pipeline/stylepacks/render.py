@@ -173,6 +173,7 @@ def _layout(pack: StylePack, text: str, hero: str, width: int) -> TextLayout:
         margin=t.side_margin,
         max_words_per_line=t.max_setup_words_per_line,
         line_gap=t.setup.line_gap,
+        setup_variation=t.setup.variation,
     )
 
 
@@ -348,7 +349,7 @@ def _draw_chrome(
             draw.line(
                 ((x - size * 0.22, y - size * 0.4), (x + size * 0.22, y), (x - size * 0.22, y + size * 0.4)),
                 fill=color,
-                width=4,
+                width=max(4, size // 6),
                 joint="curve",
             )
 

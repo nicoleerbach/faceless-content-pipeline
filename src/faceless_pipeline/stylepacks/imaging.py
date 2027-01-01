@@ -203,7 +203,8 @@ def draw_stand_in(subject: str, accent_hex: str, size: int = 900, seed: int = 0)
         )
     else:
         for ring in range(40, 0, -1):
-            shade = int(70 + 180 * (1 - ring / 40) ** 0.7)
+            low, span = (18, 90) if "black" in name or "rubber" in name else (70, 180)
+            shade = int(low + span * (1 - ring / 40) ** 0.7)
             radius = int(big * 0.46 * ring / 40)
             offset = int(big * 0.06 * (1 - ring / 40))
             draw.ellipse(
