@@ -180,7 +180,7 @@ See [docs/secrets.md](docs/secrets.md) and [docs/adding-a-channel.md](docs/addin
 
 Live YouTube posting needs:
 
-- `LLM_API_KEY` (and optionally `LLM_BASE_URL`, `LLM_MODEL`)
+- `LLM_API_KEY` (and optionally `LLM_BASE_URL`, `LLM_MODEL`), with `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` as backups when an account runs out of credit (see `docs/secrets.md`)
 - `YOUTUBE_CLIENT_ID`
 - `YOUTUBE_CLIENT_SECRET`
 - `YOUTUBE_REFRESH_TOKEN`

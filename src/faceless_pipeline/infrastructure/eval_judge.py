@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import base64
-import os
 from pathlib import Path
 
-import httpx
+from faceless_pipeline.infrastructure.llm import _parse_json_object
+from faceless_pipeline.infrastructure.llm_providers import llm_client_from_env
+
+DEFAULT_BASE_URL = "https://api.openai.com/v1"
+DEFAULT_MODEL = "gpt-4o-mini"
 
 
 class HeuristicJudge:
@@ -32,8 +35,8 @@ class LlmJudge:
         self.fallback = fallback or HeuristicJudge()
 
     def score(self, *, script_text: str, hook: str, frame_paths: list[Path]) -> dict:
-        api_key = os.getenv("LLM_API_KEY", "").strip()
-        if not api_key:
+        client = llm_client_from_env(DEFAULT_BASE_URL, DEFAULT_MODEL)
+        if client is None:
             return self.fallback.score(script_text=script_text, hook=hook, frame_paths=frame_paths)
         content: list[dict] = [
             {
@@ -47,23 +50,10 @@ class LlmJudge:
         ]
         for path in frame_paths[:3]:
             encoded = base64.b64encode(path.read_bytes()).decode("ascii")
-            content.append({"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}})
+            mime = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
+            content.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}})
         try:
-            response = httpx.post(
-                os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/") + "/chat/completions",
-                headers={"Authorization": f"Bearer {api_key}"},
-                json={
-                    "model": os.getenv("LLM_MODEL", "gpt-4o-mini"),
-                    "response_format": {"type": "json_object"},
-                    "messages": [{"role": "user", "content": content}],
-                },
-                timeout=60.0,
-            )
-            response.raise_for_status()
-            payload = response.json()["choices"][0]["message"]["content"]
-            import json
-
-            data = json.loads(payload)
+            data = _parse_json_object(client.chat([{"role": "user", "content": content}]))
             return {"score": float(data.get("score") or 0.0), "rationale": str(data.get("rationale") or "")}
         except Exception:
             return self.fallback.score(script_text=script_text, hook=hook, frame_paths=frame_paths)

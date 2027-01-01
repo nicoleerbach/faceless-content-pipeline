@@ -256,7 +256,22 @@ class PipelineOrchestrator:
             handoff.errors.append(str(exc))
             store.write(handoff)
             raise
+        finally:
+            self._record_llm_usage(run_dir)
         return handoff
+
+    def _record_llm_usage(self, run_dir: Path) -> None:
+        """Say which LLM keys answered and which failed, so a fallback is visible after the run."""
+
+        llm = getattr(self.services, "llm", None)
+        if llm is None or not hasattr(llm, "usage_summary"):
+            return
+        summary = llm.usage_summary()
+        logger.info("LLM usage: %s", json.dumps(summary, sort_keys=True))
+        try:
+            (run_dir / "llm_usage.json").write_text(json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
+        except OSError:
+            pass
 
     def _research(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
         brief_path = run_dir / "research" / "brief.json"

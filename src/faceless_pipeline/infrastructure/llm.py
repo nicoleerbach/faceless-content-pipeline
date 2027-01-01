@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
-import os
 from typing import Any
 
-import httpx
-
+from faceless_pipeline.infrastructure.llm_providers import (  # noqa: F401 - re-exported for callers
+    ChatClient,
+    FallbackLlmClient,
+    OpenAICompatibleClient,
+    llm_client_from_env,
+)
 from faceless_pipeline.quality.domain.model import SourceCitation
 from faceless_pipeline.research.application.acl import slugify
 from faceless_pipeline.research.domain.model import RankedTopic, TopicCandidate, TopicScore
@@ -439,48 +442,8 @@ class MockCinematicComposer:
         )
 
 
-class OpenAICompatibleClient:
-    def __init__(self, api_key: str, base_url: str, model: str) -> None:
-        self.api_key = api_key
-        self.base_url = base_url.rstrip("/")
-        self.model = model
-
-    def complete_json(self, prompt: str, schema: dict[str, Any] | None = None) -> dict[str, Any]:
-        payload = {
-            "model": self.model,
-            "temperature": 0.4,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": "Return valid JSON only."},
-                {"role": "user", "content": prompt},
-            ],
-        }
-        if schema is not None:
-            payload["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {"name": "script_payload", "schema": schema, "strict": False},
-            }
-        response = httpx.post(
-            f"{self.base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            json=payload,
-            timeout=60.0,
-        )
-        if schema is not None and response.status_code >= 400:
-            payload["response_format"] = {"type": "json_object"}
-            response = httpx.post(
-                f"{self.base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {self.api_key}"},
-                json=payload,
-                timeout=60.0,
-            )
-        response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
-        return _parse_json_object(content)
-
-
 class LlmTopicEvaluator:
-    def __init__(self, client: OpenAICompatibleClient, prompt_template: str, niche_meta: dict[str, str]) -> None:
+    def __init__(self, client: ChatClient, prompt_template: str, niche_meta: dict[str, str]) -> None:
         self.client = client
         self.prompt_template = prompt_template
         self.niche_meta = niche_meta
@@ -571,7 +534,7 @@ class LlmTopicEvaluator:
 
 
 class LlmScriptComposer:
-    def __init__(self, client: OpenAICompatibleClient) -> None:
+    def __init__(self, client: ChatClient) -> None:
         self.client = client
 
     def compose(
@@ -766,14 +729,3 @@ def _script_schema(script_mode: str, reference_story: dict | None = None) -> dic
             },
         },
     }
-
-
-def llm_client_from_env(default_base_url: str, default_model: str) -> OpenAICompatibleClient | None:
-    api_key = os.getenv("LLM_API_KEY", "").strip()
-    if not api_key:
-        return None
-    return OpenAICompatibleClient(
-        api_key=api_key,
-        base_url=os.getenv("LLM_BASE_URL", default_base_url),
-        model=os.getenv("LLM_MODEL", default_model),
-    )

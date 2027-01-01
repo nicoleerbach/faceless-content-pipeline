@@ -121,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         not args.live and not secrets_ready_for_live(channel.channel_id if channel else None, root)
     )
     if args.live and not secrets_ready_for_live(channel.channel_id if channel else None, root):
-        print("Live mode requires LLM_API_KEY and the channel YouTube OAuth secrets.", file=sys.stderr)
+        print("Live mode requires an LLM key (LLM_API_KEY, ANTHROPIC_API_KEY or OPENAI_API_KEY) and the channel YouTube OAuth secrets.", file=sys.stderr)
         return 2
     services = build_services(
         root,

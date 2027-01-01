@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,6 +36,7 @@ from faceless_pipeline.infrastructure.llm import (
     MockTopicEvaluator,
     llm_client_from_env,
 )
+from faceless_pipeline.infrastructure.llm_providers import FallbackLlmClient, llm_configured
 from faceless_pipeline.infrastructure.music import LibraryMusicCatalog
 from faceless_pipeline.infrastructure.reference_stories import YamlReferenceStoryLibrary
 from faceless_pipeline.infrastructure.research_sources import (
@@ -81,6 +81,7 @@ class PipelineServices:
     similarity: TokenCosineSimilarity
     cost_budget: CostBudget
     vision: LlmVisionReviewer | MockVisionReviewer | None = None
+    llm: FallbackLlmClient | None = None
 
 
 def build_services(
@@ -217,6 +218,7 @@ def build_services(
         # A live run without an LLM key gets no vision reviewer, rather than a mock
         # that always passes; quality then says plainly that the review was skipped.
         vision=MockVisionReviewer() if dry_run else (LlmVisionReviewer(llm) if llm is not None else None),
+        llm=llm,
     )
 
 
@@ -236,13 +238,13 @@ def _pack_providers(style, budget: CostBudget, root: Path) -> dict:
 
 
 def secrets_ready_for_live(channel_id: str | None = None, root: Path | None = None) -> bool:
-    """Live posting needs YouTube OAuth, and an LLM key unless the script comes from a stored outline.
+    """Live posting needs YouTube OAuth, and an LLM key (any of them) unless the script comes from a stored outline.
 
     A reference-story channel builds its script from the outline in references/, so it
     can run live without an LLM key (topic ranking and the vision review are then skipped
     or mocked, and the quality report says so). TTS and stock have free defaults.
     """
-    has_llm = bool(os.getenv("LLM_API_KEY", "").strip())
+    has_llm = llm_configured()
     if channel_id and root is not None:
         catalog = load_catalog(root)
         channel = catalog.channel(channel_id)

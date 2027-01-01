@@ -28,8 +28,8 @@ repository secrets with the same names.
 
 | Secret | Used for |
 |---|---|
-| `LLM_API_KEY` | Research ranking and script writing |
-| `LLM_BASE_URL` | Optional. Defaults to `https://api.openai.com/v1` |
+| `LLM_API_KEY` | Research ranking, script writing and the frame review (any OpenAI-compatible key, for example Grok) |
+| `LLM_BASE_URL` | Optional. Defaults to `https://api.openai.com/v1`; Grok is `https://api.x.ai/v1` |
 | `LLM_MODEL` | Optional. Defaults to `gpt-4o-mini` |
 | `YOUTUBE_CLIENT_ID` | YouTube Data API OAuth client |
 | `YOUTUBE_CLIENT_SECRET` | YouTube Data API OAuth client |
@@ -40,6 +40,30 @@ repository secrets with the same names.
 | `REVIEW_AGE_RECIPIENT` | age public recipient for the encrypted review packet. Secret or Actions variable. |
 
 Prefixed secrets win when present. Forged Story falls back to the unprefixed `YOUTUBE_*` names. Other channels use only their own prefix.
+
+## Backup LLM keys
+
+One LLM key is enough, but any account can run out of credit. Add more keys
+and the pipeline tries them in order; when one is out of credit, refused or
+points at a missing model, the next key gets the same request and the empty
+one is skipped for the rest of the run. A key that is only rate limited or
+briefly down is tried again on the next call. Each run writes
+`llm_usage.json` and logs a `LLM usage:` line saying which key answered.
+
+| Secret | Used for |
+|---|---|
+| `ANTHROPIC_API_KEY` | Claude, from the Claude Console (platform.claude.com, API keys) |
+| `ANTHROPIC_MODEL` | Optional. Defaults to `claude-opus-5-6` |
+| `OPENAI_API_KEY` | OpenAI, from platform.openai.com (API keys) |
+| `OPENAI_MODEL` | Optional. Defaults to `gpt-4o-mini` |
+| `OPENAI_BASE_URL` | Optional. Defaults to `https://api.openai.com/v1` |
+| `LLM_PROVIDER_ORDER` | Optional. Default `main,claude,openai`, where `main` is `LLM_API_KEY` |
+
+Any one of `LLM_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` counts as the
+LLM key for live runs. Claude runs with Anthropic's refusal fallback on, so a
+request Claude declines is re-run on a fallback Claude model in the same call.
+Claude Opus 5.6 needs the account's default 30-day data retention; an account
+on zero data retention can set `ANTHROPIC_MODEL` to `claude-opus-5-5`.
 
 ## Optional paid adapters
 
@@ -69,7 +93,7 @@ The default per-video cap is $1.50.
 ## GitHub Actions
 
 Add the secrets under **Settings → Secrets and variables → Actions**. Until
-`LLM_API_KEY` and the three YouTube OAuth secrets exist, the daily workflow
+an LLM key and the three YouTube OAuth secrets exist, the daily workflow
 runs with `--dry-run`.
 
 The B-roll library and `runs/history.jsonl` are restored and saved with the

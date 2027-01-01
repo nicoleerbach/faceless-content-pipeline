@@ -3,11 +3,12 @@ from __future__ import annotations
 import base64
 from pathlib import Path
 
-from faceless_pipeline.infrastructure.llm import OpenAICompatibleClient, _parse_json_object
+from faceless_pipeline.infrastructure.llm import _parse_json_object
+from faceless_pipeline.infrastructure.llm_providers import ChatClient
 
 
 class LlmVisionReviewer:
-    def __init__(self, client: OpenAICompatibleClient) -> None:
+    def __init__(self, client: ChatClient) -> None:
         self.client = client
 
     def review_frame(
@@ -41,28 +42,13 @@ class LlmVisionReviewer:
             reference = base64.b64encode(reference_path.read_bytes()).decode("ascii")
             reference_url = f"data:{_mime(reference_path)};base64,{reference}"
             images.append({"type": "image_url", "image_url": {"url": reference_url}})
-        payload = {
-            "model": self.client.model,
-            "temperature": 0,
-            "response_format": {"type": "json_object"},
-            "messages": [
+        content = self.client.chat(
+            [
                 {"role": "system", "content": "Return valid JSON only."},
-                {
-                    "role": "user",
-                    "content": [{"type": "text", "text": prompt}, *images],
-                },
+                {"role": "user", "content": [{"type": "text", "text": prompt}, *images]},
             ],
-        }
-        import httpx
-
-        response = httpx.post(
-            f"{self.client.base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {self.client.api_key}"},
-            json=payload,
-            timeout=60.0,
+            temperature=0,
         )
-        response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
         data = _parse_json_object(content)
         return {
             "subject_score": float(data.get("subject_score") or 0),
