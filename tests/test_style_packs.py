@@ -24,7 +24,9 @@ def test_how_its_made_pack_loads(pack):
     assert pack.narration is False
     assert pack.timing.target_sec == 30
     assert "accent_disc" in pack.recipes
-    assert all(path.exists() for path in pack.references)
+    # Reference frames are private media: the pack names five, but a public checkout has none.
+    assert len(pack.references) == 5
+    assert all(path.parent.name == "reference" for path in pack.references)
     assert pack.font_path(pack.type.hero).exists()
     baseball = pack.palette.for_topic("How a baseball is made")
     assert baseball.accent == "#C8102E"
