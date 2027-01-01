@@ -143,8 +143,11 @@ def test_placeholder_groove_sits_on_its_tempo(tmp_path):
     assert abs(measured["bpm"] - 120) <= 1.0
 
 
-def test_pack_music_track_is_checked_in_and_on_tempo(pack):
+def test_pack_music_track_is_on_tempo_when_present(pack):
+    # Tracks are generated media, so they live in private storage, not in this public repo.
     tracks = load_tracks(pack.music_index)
+    if not tracks:
+        pytest.skip("pack music comes from private storage and is not in this checkout")
     assert [track.track_id for track in tracks] == ["documentary_groove_120_a"]
     track = tracks[0]
     assert track.end_hit_sec < track.duration_sec

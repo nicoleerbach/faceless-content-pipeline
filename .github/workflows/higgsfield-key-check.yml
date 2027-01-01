@@ -1,7 +1,8 @@
 name: Higgsfield key check
 
 # Makes one style pack still (about $0.01 from the Higgsfield API balance) to
-# prove the key works. Run it by hand from the Actions tab after changing the key.
+# prove the key works. Nothing is uploaded: the still stays on the runner.
+# Run it by hand from the Actions tab after changing the key.
 on:
   workflow_dispatch:
 
@@ -30,10 +31,3 @@ jobs:
           HIGGSFIELD_API_KEY: ${{ secrets.HIGGSFIELD_API_KEY }}
           HIGGSFIELD_BASE_URL: ${{ secrets.HIGGSFIELD_BASE_URL }}
         run: python scripts/check_higgsfield_key.py higgsfield-check
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: higgsfield-check
-          path: higgsfield-check/
-          if-no-files-found: ignore
-          retention-days: 3

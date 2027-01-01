@@ -16,6 +16,9 @@ the next niche or platform usually means copy-paste. This project treats those
 jobs as staged modules with a shared contract, so the same codebase can run
 daily without a human approval step.
 
+
+> **Generated media stays private.** This repo is public as a portfolio; music, reference frames, generated stills and clips, and renders never get committed or uploaded as public artifacts. See [docs/private-media.md](docs/private-media.md).
+
 ## Architecture
 
 ```mermaid

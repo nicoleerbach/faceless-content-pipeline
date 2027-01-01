@@ -28,7 +28,8 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     pack_report = json.loads((video.parent / "ffmpeg_work" / "pack_report.json").read_text(encoding="utf-8"))
     assert pack_report["pack"] == "how_its_made"
     assert pack_report["layout_ok"] and pack_report["mid_motion_ok"]
-    assert pack_report["music"]["track_id"] == "documentary_groove_120_a"
+    # The real track is private; a public checkout uses the stand-in groove.
+    assert pack_report["music"]["track_id"] == "documentary_groove_120_a" or pack_report["music"]["placeholder"]
     assert (video.parent / "ffmpeg_work" / "stills" / "contact_sheet.jpg").exists()
     probe = subprocess.run(
         [
