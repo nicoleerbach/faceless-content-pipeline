@@ -5,6 +5,9 @@ name: Private media check
 # Actions tab after changing the key.
 on:
   workflow_dispatch:
+  push:
+    branches: [claude/style-packs-how-its-made]
+    paths: [.github/workflows/private-media-check.yml]
 
 permissions:
   contents: read
@@ -26,4 +29,8 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
-        run: python scripts/private_media.py check
+        run: |
+          python scripts/private_media.py check
+          python scripts/private_media.py pull
+          echo "Pack tracks restored: $(find library/music/packs -name '*.mp3' | wc -l)"
+          echo "Reference frames restored: $(find style_packs/how_its_made/reference -name '*.jpg' | wc -l)"
