@@ -1,0 +1,154 @@
+topic_id: pencil
+title: How a pencil is made
+source_url: https://www.discoveryuk.com/how-its-made/how-are-pencils-made/
+note: >
+  Beat outline in our own words, checked on 2027-01-01 against Discovery UK
+  ("How are pencils made?"), Musgrave Pencil Company in Smithsonian Magazine,
+  CalCedar's pencil-making steps on pencils.com, HowStuffWorks and Wikipedia
+  ("Pencil"). No lines are stored, so the script model writes the on-screen
+  lines from these facts. Where sources differ (coats of paint), only the
+  figure every source agrees on is used.
+sources:
+  - https://www.discoveryuk.com/how-its-made/how-are-pencils-made/
+  - https://www.smithsonianmag.com/innovation/see-inside-one-americas-last-pencil-factories-180982344/
+  - https://blog.pencils.com/?p=115280
+  - https://science.howstuffworks.com/innovation/science-questions/question465.htm
+  - https://en.wikipedia.org/wiki/Pencil
+publish:
+  title: How a pencil is made
+  description: >-
+    From graphite and clay to a yellow pencil with an eraser: how one wooden
+    pencil gets made, step by step.
+  hashtags: [ForgedStory, pencil, howitsmade]
+beats:
+  - id: no_lead
+    order: 1
+    summary: >
+      A pencil has no lead in it. The core is graphite mixed with clay, and the
+      share of clay sets how hard or soft the pencil writes.
+    facts:
+      - no lead
+      - graphite
+      - clay
+      - hard
+      - soft
+  - id: mix
+    order: 2
+    summary: >
+      Graphite and clay are crushed into a powder in a rotating drum, then water
+      is added and the paste is churned for up to three days.
+    facts:
+      - powder
+      - drum
+      - water
+      - three days
+      - "3"
+  - id: extrude
+    order: 3
+    summary: >
+      The paste is pushed through metal tubes into long thin sticks, which are
+      dried and cut to length.
+    facts:
+      - metal tubes
+      - thin sticks
+      - dried
+  - id: fire
+    order: 4
+    summary: >
+      The sticks are fired in a kiln at close to 1,000 degrees Celsius, about
+      1,800 degrees Fahrenheit, which makes them hard.
+    facts:
+      - kiln
+      - "1,000"
+      - "1000"
+      - "1,800"
+      - "1800"
+      - degrees
+  - id: wax
+    order: 5
+    summary: >
+      The fired cores are dipped in oil or molten wax so they glide on paper.
+    facts:
+      - wax
+      - oil
+      - smooth
+  - id: cedar
+    order: 6
+    summary: >
+      The wood is incense-cedar, much of it from California. It is sawn into
+      thin slats about 20 centimeters long and treated with wax and stain.
+    facts:
+      - incense-cedar
+      - cedar
+      - California
+      - slats
+      - "20"
+  - id: grooves
+    order: 7
+    summary: A machine cuts eight half-round grooves into each slat.
+    facts:
+      - eight
+      - "8"
+      - grooves
+  - id: sandwich
+    order: 8
+    summary: >
+      Glue goes on, a core is laid in each groove, and a second grooved slat is
+      pressed on top. The sandwich is clamped and left to dry overnight.
+    facts:
+      - glue
+      - sandwich
+      - second slat
+      - overnight
+  - id: cut
+    order: 9
+    summary: >
+      Steel blades shape the dry sandwich and cut it apart into eight separate
+      pencils, usually with six sides.
+    facts:
+      - eight
+      - "8"
+      - six sides
+      - "6"
+      - hexagon
+      - steel blades
+  - id: paint
+    order: 10
+    summary: >
+      Each pencil gets at least four coats of paint or lacquer. Most American
+      pencils are yellow, a habit that goes back to a premium yellow pencil from
+      1890.
+    facts:
+      - four coats
+      - "4"
+      - paint
+      - yellow
+      - "1890"
+  - id: stamp
+    order: 11
+    summary: The brand and the hardness grade, such as No. 2, are stamped on in foil.
+    facts:
+      - stamped
+      - foil
+      - No. 2
+      - "2"
+  - id: eraser
+    order: 12
+    summary: >
+      A machine crimps a metal ferrule and a rubber eraser onto the end of each
+      pencil.
+    facts:
+      - ferrule
+      - eraser
+      - metal
+  - id: billions
+    order: 13
+    summary: >
+      More than 14 billion pencils are made around the world every year.
+    facts:
+      - "14 billion"
+      - "14"
+      - billion
+      - every year
+      - raw material
+      - in your hand

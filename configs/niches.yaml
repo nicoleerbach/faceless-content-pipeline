@@ -259,6 +259,7 @@ niches:
       - title: How a pencil is made
         hook: Graphite and clay become the line inside a cedar slat.
         keywords: [pencil, graphite, cedar]
+        reference_id: pencil
         materials: [graphite, clay, incense-cedar slats]
         process_steps:
           - mix graphite and clay
