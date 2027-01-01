@@ -5,9 +5,6 @@ name: Private media check
 # Actions tab after changing the key (or the bucket)
 on:
   workflow_dispatch:
-  push:
-    branches: [claude/style-packs-how-its-made]
-    paths: [.github/workflows/private-media-check.yml]
 
 permissions:
   contents: read
