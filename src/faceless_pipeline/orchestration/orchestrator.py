@@ -33,7 +33,7 @@ from faceless_pipeline.orchestration.handoff import (
     ScriptHandoff,
 )
 from faceless_pipeline.orchestration.retry import with_retries
-from faceless_pipeline.quality.domain.model import QualityReport, SourceCitation
+from faceless_pipeline.quality.domain.model import GateResult, QualityReport, SourceCitation
 from faceless_pipeline.quality.domain.render_evidence import MotionReadabilityPolicy, StyleReferencePolicy
 from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
 from faceless_pipeline.quality.domain.services import (
@@ -767,7 +767,15 @@ class PipelineOrchestrator:
                 min_contrast=quality.min_text_contrast,
             )
         )
-        if self.services.vision is None and not handoff.dry_run:
+        if self.services.vision is None and not handoff.dry_run and handoff.review_mode:
+            report.add(
+                GateResult(
+                    "vision_review",
+                    True,
+                    "Vision review skipped: no AI key for it in this run. Check the frames by eye before publishing.",
+                )
+            )
+        elif self.services.vision is None and not handoff.dry_run:
             report.add(
                 VisionReviewPolicy().evaluate(
                     reviews=[],

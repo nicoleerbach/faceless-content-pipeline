@@ -214,11 +214,9 @@ def build_services(
         cadence=cadence,
         similarity=similarity,
         cost_budget=budget,
-        vision=(
-            MockVisionReviewer()
-            if dry_run or llm is None
-            else LlmVisionReviewer(llm)
-        ),
+        # A live run without an LLM key gets no vision reviewer, rather than a mock
+        # that always passes; quality then says plainly that the review was skipped.
+        vision=MockVisionReviewer() if dry_run else (LlmVisionReviewer(llm) if llm is not None else None),
     )
 
 

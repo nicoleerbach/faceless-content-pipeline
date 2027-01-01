@@ -3,6 +3,8 @@ name: First video run (one-off)
 # One-off run of the Forged Story channel from this branch, because the daily
 # workflow is switched off until the first video is approved (issue #9).
 # Held for review and uploaded as private. Removed again right after.
+# No LLM key: the script comes straight from references/object_origins/baseball.yaml,
+# and the vision review is skipped with a note, since a person reviews first.
 on:
   push:
     branches: [claude/style-packs-how-its-made]
@@ -44,9 +46,6 @@ jobs:
       matrix:
         channel: ${{ fromJson(needs.list-channels.outputs.channels) }}
     env:
-      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
-      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
-      LLM_MODEL: ${{ secrets.LLM_MODEL }}
       ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
