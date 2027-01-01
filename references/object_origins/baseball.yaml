@@ -9,7 +9,7 @@ publish:
   description: >-
     From a cork pill to 108 hand-sewn stitches: how one pro baseball gets made,
     step by step.
-  hashtags: [ForgedStory, baseball, howitsmade, shorts]
+  hashtags: [ForgedStory, baseball, howitsmade]
 beats:
   - id: standards
     order: 1
