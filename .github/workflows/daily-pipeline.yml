@@ -116,10 +116,12 @@ jobs:
         # (Cloudflare R2), not in this public repo or its build cache.
         run: python scripts/private_media.py pull
 
-      - name: Restore run history
+      - name: Restore run history and b-roll library
+        # The b-roll library stays in the cache until private media storage is set up (issue #32).
         uses: actions/cache@v4
         with:
           path: |
+            library/broll
             runs/history.jsonl
             runs/script_archive.jsonl
             runs/clip_usage.jsonl

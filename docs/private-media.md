@@ -36,9 +36,10 @@ folder in the checkout to a folder in the bucket:
 | `library/broll/` (clips, cutouts, index) | `broll/` | restored | saved |
 | `runs/` (videos, stills, reports) | `runs/` | | saved |
 
-`scripts/private_media.py pull` and `push` do this in the daily workflow. The
-b-roll library used to sit in the GitHub Actions cache; it doesn't any more,
-because a public repo's cache can be read by pull request workflows.
+`scripts/private_media.py pull` and `push` do this in the daily workflow.
+Until R2 is set up (issue #32), the b-roll library also stays in the GitHub
+Actions cache. A public repo's cache can be read by pull request workflows, so
+once R2 works, drop `library/broll` from the cache step.
 
 All storage code is in `src/faceless_pipeline/infrastructure/private_media.py`.
 To move to another store, copy the bucket's files over and change `backend`
