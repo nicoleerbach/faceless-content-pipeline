@@ -202,4 +202,5 @@ def _channel_from_config(
             prefix=config.secrets.prefix,
             fallback_unprefixed=config.secrets.fallback_unprefixed,
         ),
+        require_approval=config.require_approval,
     )

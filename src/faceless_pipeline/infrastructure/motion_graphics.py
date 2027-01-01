@@ -8,11 +8,13 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from faceless_pipeline.infrastructure.brand_frames import fonts_dir
+from faceless_pipeline.infrastructure.frame_sampler import extract_subject_still
+from faceless_pipeline.production.domain.layout import (
+    subject_band,
+    text_band,
+)
 from faceless_pipeline.shared_kernel.media import FrameSize
 from faceless_pipeline.shared_kernel.palette import PaletteLock
-
-SAFE_TOP = 190
-SAFE_BOTTOM = 420
 
 
 def render_motion_picture(
@@ -102,6 +104,34 @@ def render_motion_picture(
     return events
 
 
+def layout_manifest(scenes: list[dict], frame: FrameSize) -> list[dict]:
+    text = text_band(frame.width)
+    subject = subject_band(frame.width, frame.height)
+    manifests = []
+    for scene in scenes:
+        manifests.append(
+            {
+                "text": scene.get("text") or "",
+                "text_boxes": [
+                    {"x0": text.x0, "y0": text.y0, "x1": text.x1, "y1": text.y1, "role": "title"}
+                ],
+                "subject_boxes": []
+                if str(scene.get("layout") or "") == "text_card"
+                else [
+                    {
+                        "x0": subject.x0,
+                        "y0": subject.y0,
+                        "x1": subject.x1,
+                        "y1": subject.y1,
+                        "role": "subject",
+                    }
+                ],
+                "graphic_boxes": [],
+            }
+        )
+    return manifests
+
+
 def paint_hero_cutout(path: Path, hero_object: str, palette: PaletteLock, variant: str = "hero") -> None:
     image = _draw_hero(hero_object, palette, variant=variant)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -150,35 +180,9 @@ def _draw_frame(
         background_name = "accent"
     image = Image.new("RGB", (frame.width, frame.height), palette.fill(background_name))
     events: list[str] = ["click"]
-    hero = _draw_hero(
-        str(scene.get("hero_object") or "object"),
-        palette,
-        variant=_variant_for_layout(layout, beat_index),
-    )
-    if layout == "text_card":
-        pass
-    elif layout == "grid":
-        _draw_grid(image, hero, local_frame)
-    elif layout == "counter":
-        _draw_counter(image, scene, palette, local_frame, scene_frames, font_root, setup_font_file)
-    elif layout == "exploded":
-        _draw_exploded(image, scene, palette, local_frame)
-        events.append("thud")
-    elif layout == "split":
-        _draw_split(image, hero, context, palette)
-    elif layout == "closeup":
-        _paste_closeup(image, hero)
-    elif layout == "drop_through":
-        _paste_drop_through(image, hero, local_frame)
-        if local_frame == 6:
-            events.append("thud")
-    elif layout == "hero_circle":
-        _draw_circle(image, palette, background_name)
-        _paste_hero(image, hero, "pop", local_frame, rest_y=1080)
-    else:
-        context_layer = context.copy()
-        image.paste(context_layer, (0, 520), context_layer)
-        _paste_hero(image, _scaled(hero, 0.86), str(scene.get("motion") or "pop"), local_frame, rest_y=1040)
+    hero = _subject_image(scene, palette, layout, beat_index)
+    if layout != "text_card":
+        _paste_subject(image, hero, str(scene.get("motion") or "pop"), local_frame)
         if str(scene.get("motion") or "pop") in {"drop", "rise", "slide"} and local_frame == 4:
             events.append("thud")
     _draw_type(
@@ -342,20 +346,20 @@ def _draw_type(
     setup_fill = palette.black if background == "white" else palette.white
     impact_fill = palette.accent if background != "accent" else palette.white
     draw = ImageDraw.Draw(image)
-    setup_words = [word for word in words if word.strip(".").lower() != impact]
-    max_width = image.width - 160
-    lines = _fit_lines(setup_words, font_root / setup_font_file, setup_font_size, max_width)
-    y = 430 if layout == "text_card" else SAFE_TOP + 78
+    setup_words = words
+    band = text_band(image.width)
+    max_width = band.x1 - band.x0
+    setup_size = min(setup_font_size, 92)
+    impact_size = min(impact_font_size, 168)
+    lines = _fit_lines(setup_words, font_root / setup_font_file, setup_size, max_width)
+    y = band.y0 + 56
     for line, font in lines:
         draw.text((image.width // 2, y), line, font=font, fill=setup_fill, anchor="mm")
-        y += 142
-    impact_font = _fit_font(font_root / impact_font_file, impact, impact_font_size, max_width)
+        y += 88
+    impact_font = _fit_font(font_root / impact_font_file, impact, impact_size, max_width)
     impact_y = y + 36
-    if layout not in {"text_card", "counter", "grid"}:
-        impact_y = min(impact_y + 24, 980)
-    max_impact = image.height - SAFE_BOTTOM - 20
-    impact_y = min(max(impact_y, SAFE_TOP + 240), max_impact)
-    draw.text((image.width // 2, impact_y), impact, font=impact_font, fill=impact_fill, anchor="mm")
+    if impact_y + 70 <= band.y1:
+        draw.text((image.width // 2, impact_y), impact, font=impact_font, fill=impact_fill, anchor="mm")
 
 
 def _fit_lines(
@@ -408,6 +412,61 @@ def _context_image(scene: dict, frame: FrameSize, cache: dict[str, Image.Image])
         image = _draw_context(str(scene.get("context_prompt") or "factory"), frame)
     cache[key] = image
     return image
+
+
+def _subject_image(scene: dict, palette: PaletteLock, layout: str, beat_index: int) -> Image.Image:
+    photo = _load_photographic_subject(scene)
+    if photo is not None:
+        return photo
+    return _draw_hero(
+        str(scene.get("hero_object") or "object"),
+        palette,
+        variant=_variant_for_layout(layout, beat_index),
+    )
+
+
+def _load_photographic_subject(scene: dict) -> Image.Image | None:
+    for key in ("hero_path", "subject_path"):
+        path = Path(str(scene.get(key) or ""))
+        if path.is_file():
+            return Image.open(path).convert("RGBA")
+    clip = Path(str(scene.get("clip_path") or ""))
+    if clip.is_file() and clip.suffix.lower() in {".mp4", ".mov", ".webm"}:
+        still = clip.with_suffix(".subject.jpg")
+        if not still.exists():
+            extract_subject_still(clip, still)
+        if still.exists():
+            return Image.open(still).convert("RGBA")
+    return None
+
+
+def _paste_subject(image: Image.Image, hero: Image.Image, motion: str, local_frame: int) -> None:
+    band = subject_band(image.width, image.height)
+    fitted = _fit_inside(hero, band.x1 - band.x0, band.y1 - band.y0)
+    rest_x = band.x0 + ((band.x1 - band.x0) - fitted.width) // 2
+    rest_y = band.y0 + ((band.y1 - band.y0) - fitted.height) // 2
+    progress = min(1.0, local_frame / 8) if motion != "pop" else 1.0
+    eased = 1 - (1 - progress) ** 3
+    x, y = rest_x, rest_y
+    if motion == "drop":
+        y = int(band.y0 - fitted.height + (rest_y - (band.y0 - fitted.height)) * eased)
+        y = max(band.y0, min(y, rest_y))
+    elif motion == "rise":
+        y = int(band.y1 - (band.y1 - rest_y) * eased)
+        y = max(rest_y, min(y, band.y1 - fitted.height))
+    elif motion == "slide":
+        x = int(band.x0 - fitted.width + (rest_x - (band.x0 - fitted.width)) * eased)
+        x = max(band.x0, min(x, rest_x))
+    image.paste(fitted, (x, y), fitted)
+
+
+def _fit_inside(image: Image.Image, max_width: int, max_height: int) -> Image.Image:
+    scale = min(max_width / max(image.width, 1), max_height / max(image.height, 1), 1.0)
+    if image.width > max_width or image.height > max_height:
+        scale = min(max_width / image.width, max_height / image.height)
+    width = max(1, int(image.width * scale))
+    height = max(1, int(image.height * scale))
+    return image.resize((width, height))
 
 
 def _draw_hero(hero_object: str, palette: PaletteLock, variant: str = "hero") -> Image.Image:

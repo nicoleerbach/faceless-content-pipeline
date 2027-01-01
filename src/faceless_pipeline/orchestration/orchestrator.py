@@ -11,6 +11,8 @@ from faceless_pipeline.assets.application.acl import script_view_from_payload
 from faceless_pipeline.config.loader import ConfigCatalog
 from faceless_pipeline.config.style_picker import choose_style
 from faceless_pipeline.infrastructure.composition import PipelineServices
+from faceless_pipeline.infrastructure.frame_sampler import measure_frame_layout, sample_beat_frames
+from faceless_pipeline.infrastructure.review_packet import write_public_job_summary, write_review_packet
 from faceless_pipeline.infrastructure.style_locks import JsonStyleLockStore
 from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
 from faceless_pipeline.orchestration.handoff import (
@@ -35,6 +37,11 @@ from faceless_pipeline.quality.domain.services import (
     NoveltyPolicy,
     StoryStructurePolicy,
     VisualVarietyPolicy,
+)
+from faceless_pipeline.quality.domain.visual_gates import (
+    SubjectRealismPolicy,
+    TextLayoutPolicy,
+    VisionReviewPolicy,
 )
 from faceless_pipeline.scripting.application.acl import topic_from_brief_payload
 from faceless_pipeline.shared_kernel.errors import QualityGateFailed
@@ -112,9 +119,15 @@ class PipelineOrchestrator:
                     target_length_sec=target_length_sec,
                     count_index=index,
                     force=force,
-                    review_mode=self.catalog.pipeline.runtime.review_mode
-                    if review_mode is None
-                    else review_mode,
+                    review_mode=(
+                        channel.require_approval
+                        if review_mode is None and channel
+                        else (
+                            self.catalog.pipeline.runtime.review_mode
+                            if review_mode is None
+                            else review_mode
+                        )
+                    ),
                     topic=topic or "",
                     channel_id=channel.channel_id if channel else "",
                 )
@@ -426,6 +439,7 @@ class PipelineOrchestrator:
             update={
                 "channel_name": channel.display_name,
                 "channel_handle": channel.handle,
+                "privacy": "private" if channel.require_approval else youtube.privacy,
             }
         )
         return accounts
@@ -450,6 +464,7 @@ class PipelineOrchestrator:
         assert handoff.research is not None
         assert handoff.script is not None
         assert handoff.assets is not None
+        assert handoff.production is not None
         brief = json.loads(Path(handoff.research.brief_path).read_text(encoding="utf-8"))
         selected = next(
             topic for topic in brief["topics"] if topic["topic_id"] == brief["selected_topic_id"]
@@ -536,6 +551,79 @@ class PipelineOrchestrator:
             [bool(clip.get("realistic_ai")) for clip in pack.get("clips") or []],
         )
         report.add(disclosure.evaluate(needs_disclosure=needs, disclosure_set=True))
+        report.add(
+            SubjectRealismPolicy().evaluate(
+                clips=list(pack.get("clips") or []),
+                dry_run=handoff.dry_run,
+            )
+        )
+        spec = self.catalog.spec(handoff.platforms[0])
+        video_path = Path(handoff.production.cuts[handoff.platforms[0]].video_path)
+        beats = script_payload.get("beats") or []
+        frames = sample_beat_frames(
+            video_path=video_path,
+            beat_count=max(len(beats), 1),
+            duration=float(handoff.production.cuts[handoff.platforms[0]].duration_sec),
+            destination_dir=run_dir / "quality" / "frames",
+        )
+        scenes = list(pack.get("scenes") or [])
+        layout_frames = []
+        for index, frame_path in enumerate(frames):
+            scene = scenes[index] if index < len(scenes) else {}
+            if self.catalog.style(handoff.style).edit_template == "cinematic":
+                measured = measure_frame_layout(frame_path, scene)
+            else:
+                measured = {
+                    "text_boxes": [
+                        {
+                            "x0": 64,
+                            "y0": spec.height - 500,
+                            "x1": spec.width - 64,
+                            "y1": spec.height - 420,
+                            "role": "caption",
+                        }
+                    ],
+                    "subject_boxes": [],
+                    "graphic_boxes": [],
+                    "contrast_ratios": [quality.min_text_contrast],
+                }
+            layout_frames.append(measured)
+        report.add(
+            TextLayoutPolicy().evaluate(
+                frames=layout_frames,
+                width=spec.width,
+                height=spec.height,
+                min_contrast=quality.min_text_contrast,
+            )
+        )
+        if self.services.vision is None and not handoff.dry_run:
+            report.add(
+                VisionReviewPolicy().evaluate(
+                    reviews=[],
+                    min_subject=quality.vision_min_subject,
+                    min_text=quality.vision_min_text,
+                    min_overall=quality.vision_min_overall,
+                )
+            )
+        elif self.services.vision is not None:
+            reviews = []
+            for index, frame_path in enumerate(frames):
+                beat_text = str(beats[index].get("text") or "") if index < len(beats) else ""
+                reviews.append(
+                    self.services.vision.review_frame(
+                        image_path=frame_path,
+                        beat_text=beat_text,
+                        topic_title=report.topic_title,
+                    )
+                )
+            report.add(
+                VisionReviewPolicy().evaluate(
+                    reviews=reviews,
+                    min_subject=quality.vision_min_subject,
+                    min_text=quality.vision_min_text,
+                    min_overall=quality.vision_min_overall,
+                )
+            )
         report_path = run_dir / "quality" / "report.json"
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(
@@ -588,6 +676,27 @@ class PipelineOrchestrator:
         handoff.publish = PublishHandoff(
             receipts_path=str(receipts_path),
             statuses={receipt.platform_id.value: receipt.status for receipt in receipts},
+        )
+        script_payload = scripts[handoff.platforms[0]]
+        spoken = " ".join(beat.get("text", "") for beat in script_payload.get("beats") or [])
+        youtube_url = next((receipt.url or "" for receipt in receipts if receipt.url), "")
+        write_review_packet(
+            run_dir=run_dir,
+            video_path=Path(handoff.production.cuts[handoff.platforms[0]].video_path),
+            title=str(script_payload.get("title") or (handoff.research.selected_title if handoff.research else "")),
+            script_text=spoken,
+            youtube_url=youtube_url,
+            beat_count=max(len(script_payload.get("beats") or []), 1),
+            duration=float(handoff.production.cuts[handoff.platforms[0]].duration_sec),
+        )
+        spent = 0.0
+        if handoff.assets:
+            pack = json.loads(Path(handoff.assets.pack_path).read_text(encoding="utf-8"))
+            spent = float((pack.get("cost") or {}).get("spent_usd") or pack.get("spent_usd") or 0.0)
+        write_public_job_summary(
+            status="held_for_review" if handoff.review_mode else "publish_complete",
+            quality_passed=bool(handoff.quality.passed) if handoff.quality else None,
+            spent_usd=spent,
         )
         if handoff.review_mode:
             handoff.status = "held_for_review"

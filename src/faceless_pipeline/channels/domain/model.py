@@ -65,6 +65,7 @@ class Channel:
     secrets: ChannelSecrets
     style_variation: bool = False
     allowed_styles: tuple[str, ...] = ()
+    require_approval: bool = True
 
     def __post_init__(self) -> None:
         if not self.channel_id.strip() or not self.niche_id.strip():

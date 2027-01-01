@@ -37,6 +37,7 @@ repository secrets with the same names.
 | `YOUTUBE_FORGED_STORY_CLIENT_ID` | Optional prefixed Forged Story client id |
 | `YOUTUBE_FORGED_STORY_CLIENT_SECRET` | Optional prefixed Forged Story client secret |
 | `YOUTUBE_FORGED_STORY_REFRESH_TOKEN` | Optional prefixed Forged Story refresh token |
+| `REVIEW_AGE_RECIPIENT` | age public recipient for the encrypted review packet. Secret or Actions variable. |
 
 Prefixed secrets win when present. Forged Story falls back to the unprefixed `YOUTUBE_*` names. Other channels use only their own prefix.
 

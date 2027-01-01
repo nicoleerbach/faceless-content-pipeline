@@ -24,6 +24,7 @@ channels:
     branding:
       channel_name: Forged Story
       channel_handle: "@ForgedStory"
+    require_approval: true
     secrets:
       prefix: YOUTUBE_FORGED_STORY
       fallback_unprefixed: true
@@ -49,6 +50,7 @@ channels:
     branding:
       channel_name: Curious Desk
       channel_handle: "@CuriousDesk"
+    require_approval: true
     secrets:
       prefix: YOUTUBE_CURIOUS_DESK
       fallback_unprefixed: false

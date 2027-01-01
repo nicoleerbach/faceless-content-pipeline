@@ -66,19 +66,17 @@ class DistributeCuts:
                 held_for_review=review_mode,
             )
             plan.ensure_ready()
-            if review_mode:
-                receipts.append(
-                    UploadReceipt(
-                        platform_id=PlatformId(platform_id),
-                        status="held_for_review",
-                        remote_id=None,
-                        url=None,
-                        dry_run=dry_run,
-                        detail="Review mode is on. Video is waiting for approval.",
-                    )
+            receipt = publisher.publish(plan)
+            if review_mode and receipt.status in {"published", "dry_run"}:
+                receipt = UploadReceipt(
+                    platform_id=receipt.platform_id,
+                    status="held_for_review",
+                    remote_id=receipt.remote_id,
+                    url=receipt.url,
+                    dry_run=receipt.dry_run,
+                    detail="Uploaded private and waiting for approval before it can go public.",
                 )
-                continue
-            receipts.append(publisher.publish(plan))
+            receipts.append(receipt)
 
         destination.parent.mkdir(parents=True, exist_ok=True)
         payload = [

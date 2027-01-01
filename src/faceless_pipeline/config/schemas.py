@@ -197,7 +197,7 @@ class VoicesFile(BaseModel):
 
 class PlatformApiSpec(BaseModel):
     publisher: str
-    privacy_default: str = "public"
+    privacy_default: str = "private"
     category_id: str | None = None
     made_for_kids: bool = False
 
@@ -264,7 +264,7 @@ class PlatformAccountConfig(BaseModel):
     channel_label: str
     channel_name: str = ""
     channel_handle: str = ""
-    privacy: str = "public"
+    privacy: str = "private"
     made_for_kids: bool = False
     category_id: str | None = None
     default_language: str = "en"
@@ -313,6 +313,7 @@ class ChannelConfig(BaseModel):
     source: ChannelSourceConfig
     branding: ChannelBrandingConfig
     secrets: ChannelSecretsConfig
+    require_approval: bool = True
 
 
 class ChannelsFile(BaseModel):
@@ -358,6 +359,10 @@ class QualityConfig(BaseModel):
     max_clip_reuse_across_recent_videos: int = Field(default=2, ge=1, le=10)
     recent_video_window: int = Field(default=10, ge=1, le=50)
     min_line_match_score: float = Field(default=0.34, ge=0.0, le=1.0)
+    min_text_contrast: float = Field(default=3.0, ge=1.0, le=21.0)
+    vision_min_subject: float = Field(default=0.7, ge=0.0, le=1.0)
+    vision_min_text: float = Field(default=0.7, ge=0.0, le=1.0)
+    vision_min_overall: float = Field(default=0.7, ge=0.0, le=1.0)
 
 
 class LlmProviderConfig(BaseModel):

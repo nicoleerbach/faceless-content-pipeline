@@ -7,7 +7,10 @@ from pathlib import Path
 import httpx
 
 from faceless_pipeline.publishing.domain.model import PublicationPlan, UploadReceipt
+from faceless_pipeline.shared_kernel.errors import PublishSafetyCheckFailed
 from faceless_pipeline.shared_kernel.identity import PlatformId
+
+YOUTUBE_API = "https://www.googleapis.com/youtube/v3"
 
 
 class DryRunPublisher:
@@ -27,6 +30,16 @@ class DryRunPublisher:
             ),
         )
 
+    def set_privacy(self, video_id: str, privacy: str) -> UploadReceipt:
+        return UploadReceipt(
+            platform_id=PlatformId(self.platform_id),
+            status="dry_run",
+            remote_id=video_id,
+            url=None,
+            dry_run=True,
+            detail=f"Skipped privacy change to {privacy} for {video_id}.",
+        )
+
 
 class YoutubePublisher:
     platform_id = "youtube_shorts"
@@ -37,10 +50,12 @@ class YoutubePublisher:
         client_id_env: str = "YOUTUBE_CLIENT_ID",
         client_secret_env: str = "YOUTUBE_CLIENT_SECRET",
         refresh_token_env: str = "YOUTUBE_REFRESH_TOKEN",
+        expected_handle: str = "",
     ) -> None:
         self.client_id_env = client_id_env
         self.client_secret_env = client_secret_env
         self.refresh_token_env = refresh_token_env
+        self.expected_handle = expected_handle
 
     def publish(self, plan: PublicationPlan) -> UploadReceipt:
         if plan.dry_run:
@@ -50,6 +65,7 @@ class YoutubePublisher:
             client_secret_env=self.client_secret_env,
             refresh_token_env=self.refresh_token_env,
         )
+        channel_id = self._check_channel(token)
         metadata = {
             "snippet": {
                 "title": plan.title,
@@ -85,6 +101,7 @@ class YoutubePublisher:
         )
         uploaded.raise_for_status()
         video_id = uploaded.json()["id"]
+        self._check_uploaded(token, video_id, plan.privacy, channel_id)
         return UploadReceipt(
             platform_id=PlatformId(self.platform_id),
             status="published",
@@ -93,6 +110,79 @@ class YoutubePublisher:
             dry_run=False,
             detail="Uploaded through the YouTube Data API.",
         )
+
+    def _check_channel(self, token: str) -> str:
+        """Before uploading, confirm the OAuth token belongs to exactly the expected channel."""
+        response = httpx.get(
+            f"{YOUTUBE_API}/channels",
+            params={"part": "snippet", "mine": "true"},
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=30.0,
+        )
+        response.raise_for_status()
+        channels = response.json().get("items") or []
+        if len(channels) != 1:
+            raise PublishSafetyCheckFailed(
+                f"Upload stopped before sending: the YouTube sign-in reaches {len(channels)} channels, expected one."
+            )
+        channel = channels[0]
+        if self.expected_handle:
+            actual = str((channel.get("snippet") or {}).get("customUrl") or "")
+            if _normalize_handle(actual) != _normalize_handle(self.expected_handle):
+                raise PublishSafetyCheckFailed(
+                    f"Upload stopped before sending: the YouTube sign-in is for {actual or 'an unnamed channel'}, "
+                    f"not {self.expected_handle}."
+                )
+        return str(channel.get("id") or "")
+
+    def _check_uploaded(self, token: str, video_id: str, privacy: str, channel_id: str) -> None:
+        """After uploading, confirm YouTube holds the video on the right channel with the planned privacy."""
+        response = httpx.get(
+            f"{YOUTUBE_API}/videos",
+            params={"part": "snippet,status", "id": video_id},
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=30.0,
+        )
+        response.raise_for_status()
+        items = response.json().get("items") or []
+        if len(items) != 1:
+            raise PublishSafetyCheckFailed(
+                f"Uploaded video {video_id} could not be found afterwards. Check YouTube Studio before retrying."
+            )
+        actual_privacy = (items[0].get("status") or {}).get("privacyStatus")
+        actual_channel = (items[0].get("snippet") or {}).get("channelId")
+        if actual_privacy != privacy or (channel_id and actual_channel != channel_id):
+            raise PublishSafetyCheckFailed(
+                f"Uploaded video {video_id} is {actual_privacy} on channel {actual_channel}, "
+                f"expected {privacy} on {channel_id}. Check YouTube Studio before retrying."
+            )
+
+    def set_privacy(self, video_id: str, privacy: str) -> UploadReceipt:
+        token = _refresh_access_token(
+            client_id_env=self.client_id_env,
+            client_secret_env=self.client_secret_env,
+            refresh_token_env=self.refresh_token_env,
+        )
+        response = httpx.put(
+            "https://www.googleapis.com/youtube/v3/videos",
+            params={"part": "status"},
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            json={"id": video_id, "status": {"privacyStatus": privacy}},
+            timeout=30.0,
+        )
+        response.raise_for_status()
+        return UploadReceipt(
+            platform_id=PlatformId(self.platform_id),
+            status="published" if privacy == "public" else privacy,
+            remote_id=video_id,
+            url=f"https://youtube.com/shorts/{video_id}",
+            dry_run=False,
+            detail=f"Set YouTube privacy to {privacy}.",
+        )
+
+
+def _normalize_handle(handle: str) -> str:
+    return handle.strip().lstrip("@").lower()
 
 
 def youtube_secrets_present(

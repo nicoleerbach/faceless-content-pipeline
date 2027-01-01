@@ -16,6 +16,9 @@ def with_retries(operation: Callable[[], T], *, attempts: int, backoff_sec: floa
             return operation()
         except Exception as exc:  # noqa: BLE001 - orchestrator retries any stage failure
             last_error = exc
+            if not getattr(exc, "retryable", True):
+                logger.error("%s failed and will not be retried: %s", label, exc)
+                raise
             logger.warning("%s failed on attempt %s/%s: %s", label, attempt, attempts, exc)
             if attempt < attempts:
                 time.sleep(backoff_sec * attempt)

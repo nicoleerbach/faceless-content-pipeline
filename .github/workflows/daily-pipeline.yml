@@ -89,6 +89,7 @@ jobs:
       YOUTUBE_CURIOUS_DESK_CLIENT_SECRET: ${{ secrets.YOUTUBE_CURIOUS_DESK_CLIENT_SECRET }}
       YOUTUBE_CURIOUS_DESK_REFRESH_TOKEN: ${{ secrets.YOUTUBE_CURIOUS_DESK_REFRESH_TOKEN }}
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      REVIEW_AGE_RECIPIENT: ${{ secrets.REVIEW_AGE_RECIPIENT || vars.REVIEW_AGE_RECIPIENT }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -102,7 +103,7 @@ jobs:
       - name: Install ffmpeg and Python dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg age
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
@@ -128,6 +129,15 @@ jobs:
             --count "${{ github.event.inputs.count || '1' }}" \
             ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }} \
             ${{ github.event.inputs.review_mode == 'true' && '--review-mode' || '' }}
+
+      - name: Upload encrypted review packet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-packet-${{ matrix.channel }}-${{ github.run_id }}
+          path: runs/*/review/packet.age
+          if-no-files-found: ignore
+          retention-days: 3
 
       - name: Write public run summaries
         if: always() && github.event.inputs.upload_summaries == 'true'

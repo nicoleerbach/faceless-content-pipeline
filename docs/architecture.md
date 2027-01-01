@@ -127,8 +127,9 @@ a channel-level risk. Before publish, the quality context checks:
 4. Realistic AI visuals set the upload disclosure flag.
 5. The run record stores the script, sources, and gate results.
 
-Cadence defaults to at most 2 Shorts per day. Review mode is off unless
-`runtime.review_mode` or `--review-mode` is set.
+Cadence defaults to at most 2 Shorts per day. Uploads default to private.
+Forged Story keeps `require_approval` on, so a run uploads privately, writes a
+review packet, and a video goes public only through the approve action.
 
 ## Cinematic story style
 

@@ -8,3 +8,12 @@ class InvariantViolation(DomainError):
 
 class QualityGateFailed(DomainError):
     """Raised when a compliance gate blocks the run."""
+
+
+class PublishSafetyCheckFailed(DomainError):
+    """Raised when an upload targets the wrong channel or lands with the wrong privacy.
+
+    Never retried: a retry could upload the same video again.
+    """
+
+    retryable = False
