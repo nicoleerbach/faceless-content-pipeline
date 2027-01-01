@@ -1,0 +1,48 @@
+name: Approve private upload
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Channel key from configs/channels.yaml
+        required: true
+        default: forged_story
+      video_id:
+        description: YouTube video id to make public after review
+        required: true
+      dry_run:
+        description: Skip the live privacy change
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    env:
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_FORGED_STORY_CLIENT_ID: ${{ secrets.YOUTUBE_FORGED_STORY_CLIENT_ID }}
+      YOUTUBE_FORGED_STORY_CLIENT_SECRET: ${{ secrets.YOUTUBE_FORGED_STORY_CLIENT_SECRET }}
+      YOUTUBE_FORGED_STORY_REFRESH_TOKEN: ${{ secrets.YOUTUBE_FORGED_STORY_REFRESH_TOKEN }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Set video public
+        run: |
+          python pipeline.py \
+            --channel "${{ github.event.inputs.channel }}" \
+            --approve "${{ github.event.inputs.video_id }}" \
+            --live \
+            ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }}

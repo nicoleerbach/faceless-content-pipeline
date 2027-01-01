@@ -268,6 +268,7 @@ def _scenes_from_beats(beats: list[dict], clips: list) -> list[dict]:
                 "layout": beat.get("layout") or "context_hero",
                 "hero_path": hero_path,
                 "context_path": context_path,
+                "clip_path": str(clip.path) if clip is not None else "",
                 "hero_source": clip.source if clip is not None else "",
             }
         )

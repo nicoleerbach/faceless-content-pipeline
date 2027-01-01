@@ -60,6 +60,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Write the weekly per-channel improvement report",
     )
+    parser.add_argument(
+        "--approve",
+        default=None,
+        help="Set a privately uploaded video public after review. Pass the platform video id.",
+    )
     parser.add_argument("--root", default=".", help="Repository root")
     return parser
 
@@ -94,6 +99,8 @@ def main(argv: list[str] | None = None) -> int:
         _review_channels(root, catalog)
         print("wrote improvement reports")
         return 0
+    if args.approve:
+        return _approve(args, root, catalog)
     channel = catalog.channel(args.channel) if args.channel else None
     if channel is None and args.niche:
         channel = catalog.channel_for_niche(args.niche)
@@ -254,6 +261,45 @@ def _write_learnings(root: Path, catalog, channel, channel_dir: Path, learnings:
             }
         )
     ProjectWarehouse(JsonWarehouseStore(root / catalog.pipeline.paths.runs / "warehouse")).record_learnings(rows)
+
+
+def _approve(args: argparse.Namespace, root: Path, catalog) -> int:
+    from faceless_pipeline.publishing.application.approve import ApprovePublication
+
+    channel = catalog.channel(args.channel) if args.channel else None
+    if channel is None and args.niche:
+        channel = catalog.channel_for_niche(args.niche)
+    niche_id = channel.niche_id if channel and not args.niche else args.niche
+    if not niche_id:
+        print("Pass --channel or --niche with --approve.", file=sys.stderr)
+        return 2
+    from faceless_pipeline.infrastructure.channel_secrets import resolve_youtube_secrets
+
+    youtube_ready = resolve_youtube_secrets(channel.secrets).present() if channel else False
+    dry_run = args.dry_run or (not args.live and not youtube_ready)
+    if args.live and not youtube_ready:
+        print("Approving a live video requires the channel YouTube OAuth secrets.", file=sys.stderr)
+        return 2
+    services = build_services(
+        root,
+        dry_run=dry_run,
+        niche_id=niche_id,
+        channel_id=channel.channel_id if channel else None,
+    )
+    platform = (
+        args.platforms.split(",")[0].strip()
+        if args.platforms
+        else (channel.platforms[0] if channel else "youtube_shorts")
+    )
+    receipt = ApprovePublication(services.distribute.publishers).execute(
+        platform_id=platform,
+        video_id=args.approve,
+    )
+    print(
+        f"approve video={receipt.remote_id} status={receipt.status} "
+        f"url={receipt.url} dry_run={receipt.dry_run}"
+    )
+    return 0
 
 
 if __name__ == "__main__":

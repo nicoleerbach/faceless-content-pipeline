@@ -18,7 +18,7 @@ def test_dry_run_produces_vertical_video(repo_root, tmp_path, monkeypatch):
         count=1,
     )
     document = documents[0]
-    assert document.status == "logged"
+    assert document.status == "held_for_review"
     assert document.production is not None
     video = Path(document.production.cuts["youtube_shorts"].video_path)
     assert video.exists()
@@ -43,7 +43,7 @@ def test_dry_run_produces_vertical_video(repo_root, tmp_path, monkeypatch):
     assert stream["width"] == 1080
     assert stream["height"] == 1920
     handoff = json.loads((work / "runs" / document.run_id / "handoff.json").read_text(encoding="utf-8"))
-    assert handoff["publish"]["statuses"]["youtube_shorts"] == "dry_run"
+    assert handoff["publish"]["statuses"]["youtube_shorts"] == "held_for_review"
     assert "beats" not in handoff
     assert handoff["quality"]["passed"] is True
     report = json.loads(Path(handoff["quality"]["report_path"]).read_text(encoding="utf-8"))

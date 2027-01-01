@@ -8,6 +8,8 @@ Target length seconds: {{target_length_sec}}
 Art direction: {{art_direction}}
 Reference outline (JSON):
 {{reference_json}}
+Required reference beat ids, in order:
+{{reference_beat_ids}}
 Problems from the previous attempt:
 {{unsupported_claims}}
 
@@ -46,7 +48,11 @@ Rules:
 - Write fresh narration. Do not copy the reference wording.
 - Keep beats in reference order. Condensing may use more than one line per beat, but never go backward.
 - Every fact and number must appear in the reference outline.
-- Each beat maps to reference_beat_id and reference_order.
-- Open with role opening and end with role loop.
+- Every beat must include reference_beat_id using one of the required ids above, plus the matching reference_order.
+- Use those exact ids. Do not invent ids, and do not omit reference_beat_id.
+- Allowed beat roles are exactly: opening, process, loop.
+- The first beat role must be opening. The last beat role must be loop. Every middle beat role must be process.
+- Do not use roles such as beat, step, hook, body, or cta.
+- Each beat text is 3 to 14 words.
 - Do not use trademarked show names.
 - Channel branding is Forged Story (@ForgedStory).

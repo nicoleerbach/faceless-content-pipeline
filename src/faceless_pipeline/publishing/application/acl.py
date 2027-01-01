@@ -38,7 +38,7 @@ def plan_from_cut(
         title=title,
         description=description,
         tags=tuple(hashtags),
-        privacy=account.privacy,
+        privacy="private" if held_for_review else account.privacy,
         made_for_kids=account.made_for_kids,
         category_id=account.category_id,
         dry_run=dry_run,

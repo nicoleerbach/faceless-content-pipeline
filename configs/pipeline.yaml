@@ -15,7 +15,7 @@ runtime:
   retry_backoff_sec: 1.5
   dry_run_length_sec: 8
   log_level: INFO
-  review_mode: false
+  review_mode: true
 
 cadence:
   max_shorts_per_day: 2
@@ -30,6 +30,10 @@ quality:
   max_clip_reuse_across_recent_videos: 2
   recent_video_window: 10
   min_line_match_score: 0.34
+  min_text_contrast: 3.0
+  vision_min_subject: 0.7
+  vision_min_text: 0.7
+  vision_min_overall: 0.7
 
 providers:
   llm:

@@ -10,6 +10,14 @@ from faceless_pipeline.quality.domain.model import SourceCitation
 from faceless_pipeline.research.application.acl import slugify
 from faceless_pipeline.research.domain.model import RankedTopic, TopicCandidate, TopicScore
 from faceless_pipeline.scripting.domain.model import PlatformScript, ScriptBeat, WordBudget
+from faceless_pipeline.scripting.domain.reference_mapping import (
+    beat_catalog,
+    extract_reference_beat_id,
+    extract_reference_order,
+    map_reference_beats,
+)
+from faceless_pipeline.scripting.domain.roles import normalize_beat_role, repair_script_roles
+from faceless_pipeline.shared_kernel.errors import QualityGateFailed
 from faceless_pipeline.shared_kernel.identity import PlatformId, TopicId
 from faceless_pipeline.shared_kernel.media import Duration
 
@@ -416,24 +424,38 @@ class OpenAICompatibleClient:
         self.base_url = base_url.rstrip("/")
         self.model = model
 
-    def complete_json(self, prompt: str) -> dict[str, Any]:
+    def complete_json(self, prompt: str, schema: dict[str, Any] | None = None) -> dict[str, Any]:
+        payload = {
+            "model": self.model,
+            "temperature": 0.4,
+            "response_format": {"type": "json_object"},
+            "messages": [
+                {"role": "system", "content": "Return valid JSON only."},
+                {"role": "user", "content": prompt},
+            ],
+        }
+        if schema is not None:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "script_payload", "schema": schema, "strict": False},
+            }
         response = httpx.post(
             f"{self.base_url}/chat/completions",
             headers={"Authorization": f"Bearer {self.api_key}"},
-            json={
-                "model": self.model,
-                "temperature": 0.4,
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": "Return valid JSON only."},
-                    {"role": "user", "content": prompt},
-                ],
-            },
+            json=payload,
             timeout=60.0,
         )
+        if schema is not None and response.status_code >= 400:
+            payload["response_format"] = {"type": "json_object"}
+            response = httpx.post(
+                f"{self.base_url}/chat/completions",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                json=payload,
+                timeout=60.0,
+            )
         response.raise_for_status()
         content = response.json()["choices"][0]["message"]["content"]
-        return json.loads(content)
+        return _parse_json_object(content)
 
 
 class LlmTopicEvaluator:
@@ -569,66 +591,160 @@ class LlmScriptComposer:
             .replace("{{sources_json}}", json.dumps(sources))
             .replace("{{unsupported_claims}}", json.dumps(unsupported_claims or []))
             .replace("{{reference_json}}", json.dumps(reference_story or {}))
+            .replace("{{reference_beat_ids}}", beat_catalog(reference_story))
         )
-        data = self.client.complete_json(prompt)
-        beats = [
-            ScriptBeat(
-                role=beat.get("role", "body"),
-                text=beat["text"],
-                visual_query=beat.get("visual_query") or topic_title,
-                source_ids=tuple(beat.get("source_ids") or []),
-                claim=str(beat.get("claim") or beat["text"]),
-                visual_prompt=str(beat.get("visual_prompt") or ""),
-                shot_kind=str(beat.get("shot_kind") or "object"),
-                background=str(beat.get("background") or ""),
-                hero_object=str(beat.get("hero_object") or ""),
-                context_prompt=str(beat.get("context_prompt") or ""),
-                graphic=str(beat.get("graphic") or "none"),
-                impact_word=str(beat.get("impact_word") or ""),
-                motion=str(beat.get("motion") or "pop"),
-                text_chunks=tuple(beat.get("text_chunks") or []),
-                counter_value=beat.get("counter_value"),
-                layout=str(beat.get("layout") or ""),
-                reference_beat_id=str(beat.get("reference_beat_id") or ""),
-                reference_order=int(beat.get("reference_order") or 0),
+        if script_mode == "reference_story" and "{{reference_beat_ids}}" not in prompt_template:
+            catalog = beat_catalog(reference_story)
+            if catalog:
+                prompt = (
+                    f"{prompt}\n\nRequired reference beat ids, in order:\n{catalog}\n"
+                    "Return reference_beat_id on every beat using those exact ids."
+                )
+        data = self.client.complete_json(prompt, schema=_script_schema(script_mode, reference_story))
+        raw_beats = [_coerce_beat(item) for item in list(data.get("beats") or [])]
+        if not raw_beats:
+            raise QualityGateFailed("Script model returned no usable beats.")
+        beats = []
+        for index, beat in enumerate(raw_beats):
+            text = str(beat.get("text") or "").strip()
+            if not text:
+                continue
+            beats.append(
+                ScriptBeat(
+                    role=normalize_beat_role(
+                        beat.get("role"),
+                        script_mode=script_mode,
+                        index=index,
+                        total=len(raw_beats),
+                    ),
+                    text=text,
+                    visual_query=str(beat.get("visual_query") or topic_title),
+                    source_ids=tuple(_as_str_list(beat.get("source_ids"))),
+                    claim=str(beat.get("claim") or text),
+                    visual_prompt=str(beat.get("visual_prompt") or ""),
+                    shot_kind=str(beat.get("shot_kind") or "object"),
+                    background=str(beat.get("background") or ""),
+                    hero_object=str(beat.get("hero_object") or ""),
+                    context_prompt=str(beat.get("context_prompt") or ""),
+                    graphic=str(beat.get("graphic") or "none"),
+                    impact_word=str(beat.get("impact_word") or ""),
+                    motion=str(beat.get("motion") or "pop"),
+                    text_chunks=tuple(_as_str_list(beat.get("text_chunks"))),
+                    counter_value=_as_optional_int(beat.get("counter_value")),
+                    layout=str(beat.get("layout") or ""),
+                    reference_beat_id=extract_reference_beat_id(beat),
+                    reference_order=extract_reference_order(beat),
+                )
             )
-            for beat in data.get("beats", [])
-        ]
         if not beats:
-            return MockScriptComposer().compose(
-                niche_id=niche_id,
-                tone=tone,
-                cta=cta,
-                topic_title=topic_title,
-                topic_hook=topic_hook,
-                keywords=keywords,
-                platform_id=platform_id,
-                target_length_sec=target_length_sec,
-                max_length_sec=max_length_sec,
-                monetization_notes=monetization_notes,
-                content_notes=content_notes,
-                word_budget=word_budget,
-                prompt_template=prompt_template,
-                sources=sources,
-                unsupported_claims=unsupported_claims,
-                script_mode=script_mode,
-                art_direction=art_direction,
-                reference_story=reference_story,
-            )
+            raise QualityGateFailed("Script model returned beats without spoken text.")
+        beats = repair_script_roles(beats, script_mode=script_mode)
+        if script_mode == "reference_story":
+            beats = map_reference_beats(beats, reference_story)
+        title = str(data.get("title") or topic_title).strip() or topic_title
         return PlatformScript(
             platform_id=PlatformId(platform_id),
             topic_id=TopicId(slugify(topic_title)),
-            title=str(data.get("title") or topic_title),
+            title=title[:100],
             hook=str(data.get("hook") or topic_hook),
             beats=beats,
             cta=str(data.get("cta") or cta),
             description=str(data.get("description") or topic_hook),
-            hashtags=list(data.get("hashtags") or []),
+            hashtags=_as_str_list(data.get("hashtags")),
             target_duration=Duration(target_length_sec),
             sources=sources,
             script_mode=script_mode,
             loop_line=str(data.get("loop_line") or ""),
         )
+
+
+def _parse_json_object(content: str) -> dict[str, Any]:
+    text = (content or "").strip()
+    if text.startswith("```"):
+        text = text.strip("`")
+        if text.lower().startswith("json"):
+            text = text[4:]
+        text = text.strip()
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise QualityGateFailed("Script model returned unusable JSON.") from exc
+    if not isinstance(payload, dict):
+        raise QualityGateFailed("Script model returned JSON that is not an object.")
+    return payload
+
+
+def _as_int(value: object) -> int:
+    try:
+        return int(value or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def _as_optional_int(value: object) -> int | None:
+    if value in (None, ""):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_str_list(value: object) -> list[str]:
+    if value in (None, ""):
+        return []
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        return [str(item) for item in value if str(item).strip()]
+    return [str(value)]
+
+
+def _coerce_beat(item: object) -> dict[str, Any]:
+    if isinstance(item, dict):
+        return item
+    if isinstance(item, str):
+        return {"text": item}
+    return {"text": str(item or "")}
+
+
+def _script_schema(script_mode: str, reference_story: dict | None = None) -> dict[str, Any]:
+    roles = {
+        "reference_story": ["opening", "process", "loop"],
+        "cinematic_made": ["opening", "materials", "process", "surprise", "in_use", "loop"],
+        "cinematic_story": ["setup", "question", "epiphany", "resolution", "title_card", "loop"],
+        "explainer": ["hook", "body", "cta"],
+    }.get(script_mode, ["hook", "body", "cta"])
+    beat_properties: dict[str, Any] = {
+        "role": {"type": "string", "enum": roles},
+        "text": {"type": "string"},
+    }
+    required = ["role", "text"]
+    if script_mode == "reference_story":
+        beat_ids = [item["id"] for item in (reference_story or {}).get("beats") or [] if item.get("id")]
+        id_schema: dict[str, Any] = {"type": "string"}
+        if beat_ids:
+            id_schema["enum"] = beat_ids
+        beat_properties["reference_beat_id"] = id_schema
+        beat_properties["reference_order"] = {"type": "integer"}
+        required.append("reference_beat_id")
+    return {
+        "type": "object",
+        "required": ["title", "hook", "beats"],
+        "properties": {
+            "title": {"type": "string"},
+            "hook": {"type": "string"},
+            "loop_line": {"type": "string"},
+            "beats": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": required,
+                    "properties": beat_properties,
+                },
+            },
+        },
+    }
 
 
 def llm_client_from_env(default_base_url: str, default_model: str) -> OpenAICompatibleClient | None:

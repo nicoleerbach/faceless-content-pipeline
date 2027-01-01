@@ -1,17 +1,15 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Protocol
 
 
 class TextSimilarity(Protocol):
     def score(self, left: str, right: str) -> float:
-        """Return similarity from 0 to 1."""
+        ...
 
 
 class ScriptArchive(Protocol):
-    def past_topics(self) -> list[str]:
-        ...
-
     def past_scripts(self) -> list[str]:
         ...
 
@@ -19,9 +17,11 @@ class ScriptArchive(Protocol):
         ...
 
 
-class ClipUsageLedger(Protocol):
-    def recent_counts(self, window: int) -> dict[str, int]:
+class TopicArchive(Protocol):
+    def past_topics(self) -> list[str]:
         ...
 
-    def record(self, *, run_id: str, clip_ids: list[str]) -> None:
+
+class VisionReviewer(Protocol):
+    def review_frame(self, *, image_path: Path, beat_text: str, topic_title: str) -> dict:
         ...

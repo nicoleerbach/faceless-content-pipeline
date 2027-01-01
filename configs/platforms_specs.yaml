@@ -44,7 +44,7 @@ platforms:
     timezone_hint: America/New_York
     api:
       publisher: youtube_data_api
-      privacy_default: public
+      privacy_default: private
       category_id: "22"
       made_for_kids: false
 
@@ -82,4 +82,4 @@ platforms:
     timezone_hint: America/New_York
     api:
       publisher: tiktok_content_posting
-      privacy_default: public
+      privacy_default: private
