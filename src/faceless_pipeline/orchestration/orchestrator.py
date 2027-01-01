@@ -370,12 +370,14 @@ class PipelineOrchestrator:
         chain = list(style.visual_fallback_chain)
         policy = self.catalog.pipeline.cost_modes[handoff.cost_mode]
         if not policy.allow_ai_generation:
-            chain = [name for name in chain if name not in {"higgsfield", "grok_imagine"}]
+            chain = [name for name in chain if name not in {"higgsfield", "grok_imagine", "pack_still"}]
         if not style.higgsfield_upgrade:
             chain = [name for name in chain if name != "higgsfield"]
         if self.services.dry_run:
             chain = ["library"]
-            if style.visual_mode == "labeled_diagram":
+            if style.style_pack:
+                chain.append("pack_placeholder")
+            elif style.visual_mode == "labeled_diagram":
                 chain.append("diagram")
             elif style.visual_mode == "cinematic":
                 chain.append("cinematic_placeholder")
