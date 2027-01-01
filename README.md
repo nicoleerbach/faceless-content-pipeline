@@ -47,8 +47,8 @@ Each stage:
 3. Updates the handoff with paths and metadata
 
 See [docs/architecture.md](docs/architecture.md) for bounded contexts, the
-context map, and layering. Forged Story motion-graphics rules live in
-[docs/style-guide.md](docs/style-guide.md).
+context map, and layering. Forged Story's look is the `how_its_made` style pack; how packs work and how
+to add a new look is in [style_packs/README.md](style_packs/README.md).
 
 ## Design decisions
 
