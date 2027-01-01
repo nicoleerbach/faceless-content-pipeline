@@ -44,3 +44,14 @@ def test_plain_string_lines_and_empty_beats_still_work():
     script = _compose(reference)
     assert [b.text for b in script.beats] == ["Plain line one", "Last step shown from its summary."]
     assert script.beats[0].impact_word == "one"
+
+
+def test_outline_survives_the_research_handoff(repo_root):
+    from faceless_pipeline.research.domain.reference_story import reference_story_from_payload
+
+    raw = yaml.safe_load((repo_root / "references/object_origins/baseball.yaml").read_text(encoding="utf-8"))
+    reference = reference_story_from_payload(raw).as_dict()
+    script = _compose(reference)
+    assert [b.text for b in script.beats] == [b.text for b in _compose(raw).beats]
+    assert script.beats[0].text == "Same size. Same weight. Since 1872"
+    assert script.title == "How a baseball is made"

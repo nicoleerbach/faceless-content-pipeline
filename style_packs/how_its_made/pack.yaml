@@ -102,7 +102,7 @@ vision:
   min_style: 0.6
 
 script_rules: |
-  - Write 10 to 12 beats. Each beat is one on-screen line of 3 to 9 words that reads in about two seconds.
+  - Write 10 to 12 beats. Each beat is one on-screen line of 2 to 9 words that reads in about two seconds.
   - Each beat has exactly one impact_word, copied exactly from the line. Prefer the number or the most vivid word.
     Good: "Then it dries for 48 hours" with impact_word "48". "Hundreds get a sticky latex bath" with impact_word "sticky".
   - Lines are for reading, not narration: short, concrete, no filler words like "incredibly" or "basically".
