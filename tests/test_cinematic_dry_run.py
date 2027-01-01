@@ -20,9 +20,11 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     )
     document = documents[0]
     assert document.status == "held_for_review"
+    assert document.quality is not None and document.quality.passed
+    assert document.evaluation is not None and document.evaluation.passed
+    assert Path(document.evaluation.markdown_path).exists()
     video = Path(document.production.cuts["youtube_shorts"].video_path)
     assert (video.parents[1] / "review" / "contact_sheet.jpg").exists()
-    assert document.quality is not None and document.quality.passed
     probe = subprocess.run(
         [
             "ffprobe",
@@ -43,6 +45,13 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     stream = json.loads(probe.stdout)["streams"][0]
     assert stream["width"] == 1080
     assert stream["height"] == 1920
+    warehouse = json.loads((work / "runs" / "warehouse" / "index.json").read_text(encoding="utf-8"))
+    videos = warehouse["portfolio"]["platforms"]["youtube_shorts"]["channels"]["forged_story"]["videos"]
+    assert videos
+    video = next(iter(videos.values()))
+    assert video["eval"]["passed"] is True
+    assert video["variant"]["style_id"] == "forged_story"
+    assert video["cost"]["cap_usd"] is not None
     script = json.loads(Path(document.script.scripts["youtube_shorts"]).read_text(encoding="utf-8"))
     assert script["script_mode"] == "reference_story"
     roles = [beat["role"] for beat in script["beats"]]

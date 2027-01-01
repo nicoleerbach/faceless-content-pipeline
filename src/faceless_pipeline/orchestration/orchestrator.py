@@ -10,7 +10,11 @@ from pathlib import Path
 from faceless_pipeline.assets.application.acl import script_view_from_payload
 from faceless_pipeline.config.loader import ConfigCatalog
 from faceless_pipeline.config.style_picker import choose_style
+from faceless_pipeline.evaluation.application.evaluate_cut import EvaluateCut
+from faceless_pipeline.evaluation.application.rubric import merge_rubric
 from faceless_pipeline.infrastructure.composition import PipelineServices
+from faceless_pipeline.infrastructure.eval_judge import HeuristicJudge, LlmJudge
+from faceless_pipeline.infrastructure.media_probe import FfmpegMediaProbe, sample_frames
 from faceless_pipeline.infrastructure.frame_sampler import measure_frame_layout, sample_beat_frames
 from faceless_pipeline.infrastructure.review_packet import write_public_job_summary, write_review_packet
 from faceless_pipeline.infrastructure.style_locks import JsonStyleLockStore
@@ -18,6 +22,7 @@ from faceless_pipeline.infrastructure.tts import synthesizer_for_voice
 from faceless_pipeline.orchestration.handoff import (
     AnalyticsHandoff,
     AssetHandoff,
+    EvaluationHandoff,
     HandoffDocument,
     HandoffStore,
     ProductionCutHandoff,
@@ -221,6 +226,16 @@ class PipelineOrchestrator:
                     label="quality",
                 )
             if (force or handoff.status == "production_complete") and handoff.quality and handoff.quality.passed:
+                handoff = self._evaluate(handoff, run_dir, store)
+                if handoff.evaluation and not handoff.evaluation.passed and not handoff.eval_retried:
+                    handoff = self._retry_weakest(handoff, run_dir, store)
+            if (
+                (force or handoff.status in {"production_complete", "evaluation_complete"})
+                and handoff.quality
+                and handoff.quality.passed
+                and handoff.evaluation
+                and handoff.evaluation.passed
+            ):
                 handoff = with_retries(
                     lambda: self._publish(handoff, run_dir, store),
                     attempts=retries,
@@ -384,6 +399,7 @@ class PipelineOrchestrator:
             visual_mode=style.visual_mode,
             art_direction=style.art_direction,
             palette=handoff.palette,
+            cost_budget=self.services.cost_budget,
         )
         pack_path = run_dir / "assets" / "pack.json"
         handoff.assets = AssetHandoff(
@@ -419,6 +435,119 @@ class PipelineOrchestrator:
         handoff.status = "production_complete"
         store.write(handoff)
         return handoff
+
+    def _record_variant(self, handoff: HandoffDocument, run_dir: Path) -> dict | None:
+        if not handoff.channel or not handoff.research or not handoff.script or not handoff.production:
+            return None
+        from faceless_pipeline.improvement.application.record_variant import RecordVariant, build_variant
+
+        script_payload = json.loads(
+            Path(handoff.script.scripts[handoff.platforms[0]]).read_text(encoding="utf-8")
+        )
+        beats = script_payload.get("beats") or []
+        style = self.catalog.style(handoff.style)
+        score = None
+        if handoff.evaluation:
+            checks = json.loads(Path(handoff.evaluation.report_path).read_text(encoding="utf-8")).get("checks") or []
+            if checks:
+                score = sum(float(item.get("score") or 0.0) for item in checks) / len(checks)
+        video_id = ""
+        if handoff.publish:
+            receipts = json.loads(Path(handoff.publish.receipts_path).read_text(encoding="utf-8"))
+            video_id = str((receipts[0] or {}).get("remote_id") or "") if receipts else ""
+        record = build_variant(
+            run_id=handoff.run_id,
+            channel=handoff.channel,
+            video_id=video_id,
+            topic=handoff.research.selected_title,
+            hook_line=str((beats[0] or {}).get("text") or "") if beats else "",
+            length_sec=float(handoff.production.cuts[handoff.platforms[0]].duration_sec),
+            style_id=handoff.style,
+            cut_pace_sec=float(style.pacing.clip_min_sec),
+            type_size=int(style.type.setup_size),
+            palette=str(handoff.palette.get("accent") or ""),
+            voice=handoff.voice,
+            music=str(style.music.library_track or ""),
+            title=str(script_payload.get("title") or ""),
+            eval_score=score,
+        )
+        improvement = self.catalog.improvement
+        channel_cfg = {
+            **(improvement.get("defaults") or {}),
+            **((improvement.get("channels") or {}).get(handoff.channel) or {}),
+        }
+        payload = RecordVariant().execute(
+            record=record,
+            channel_dir=self.root / self.catalog.pipeline.paths.runs / "improvement" / handoff.channel,
+            max_levers=int(channel_cfg.get("max_levers_per_experiment") or 2),
+        )
+        return payload.get("experiment")
+
+    def _write_warehouse(self, handoff: HandoffDocument, experiment: dict | None) -> None:
+        if not handoff.channel or not handoff.research or not handoff.script or not handoff.production:
+            return
+        from faceless_pipeline.analytics.application.project_warehouse import ProjectWarehouse
+        from faceless_pipeline.improvement.application.record_variant import build_variant
+        from faceless_pipeline.infrastructure.warehouse_store import JsonWarehouseStore
+
+        receipts = []
+        if handoff.publish:
+            receipts = json.loads(Path(handoff.publish.receipts_path).read_text(encoding="utf-8"))
+        evaluation = None
+        if handoff.evaluation:
+            evaluation = json.loads(Path(handoff.evaluation.report_path).read_text(encoding="utf-8"))
+        pack = json.loads(Path(handoff.assets.pack_path).read_text(encoding="utf-8")) if handoff.assets else {}
+        cost = dict(pack.get("cost") or {})
+        if cost.get("spent_usd") is None:
+            cost["spent_usd"] = self.services.cost_budget.spent_usd
+        if cost.get("cap_usd") is None:
+            cost["cap_usd"] = self.services.cost_budget.cap_usd
+        if not cost.get("entries"):
+            cost["entries"] = list(self.services.cost_budget.entries)
+        style = self.catalog.style(handoff.style)
+        warehouse = ProjectWarehouse(
+            JsonWarehouseStore(self.root / self.catalog.pipeline.paths.runs / "warehouse")
+        )
+        for platform in handoff.platforms:
+            script_path = handoff.script.scripts.get(platform) or next(iter(handoff.script.scripts.values()))
+            script_payload = json.loads(Path(script_path).read_text(encoding="utf-8"))
+            beats = script_payload.get("beats") or []
+            receipt = next(
+                (item for item in receipts if item.get("platform") == platform),
+                receipts[0] if receipts else {},
+            )
+            video_id = str((receipt or {}).get("remote_id") or handoff.run_id)
+            score = None
+            if evaluation:
+                checks = evaluation.get("checks") or []
+                if checks:
+                    score = sum(float(item.get("score") or 0.0) for item in checks) / len(checks)
+            variant = build_variant(
+                run_id=handoff.run_id,
+                channel=handoff.channel,
+                video_id=video_id,
+                topic=handoff.research.selected_title,
+                hook_line=str((beats[0] or {}).get("text") or "") if beats else "",
+                length_sec=float(handoff.production.cuts[platform].duration_sec),
+                style_id=handoff.style,
+                cut_pace_sec=float(style.pacing.clip_min_sec),
+                type_size=int(style.type.setup_size),
+                palette=str(handoff.palette.get("accent") or ""),
+                voice=handoff.voice,
+                music=str(style.music.library_track or ""),
+                title=str(script_payload.get("title") or ""),
+                eval_score=score,
+            )
+            warehouse.record_run(
+                platform=platform,
+                channel_id=handoff.channel,
+                video_id=video_id,
+                run_id=handoff.run_id,
+                variant=variant.as_dict(),
+                evaluation=evaluation,
+                cost=cost,
+                experiment=experiment,
+            )
 
     def _art_direction(self, style_id: str) -> str:
         style = self.catalog.style(style_id)
@@ -652,6 +781,95 @@ class PipelineOrchestrator:
             raise QualityGateFailed("; ".join(item.detail for item in report.blocking_failures()))
         return handoff
 
+    def _evaluate(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
+        assert handoff.production is not None
+        assert handoff.script is not None
+        assert handoff.assets is not None
+        platform = handoff.platforms[0]
+        video_path = Path(handoff.production.cuts[platform].video_path)
+        script_payload = json.loads(Path(handoff.script.scripts[platform]).read_text(encoding="utf-8"))
+        pack = json.loads(Path(handoff.assets.pack_path).read_text(encoding="utf-8"))
+        style = self.catalog.style(handoff.style)
+        spec = self.catalog.spec(platform)
+        evaluation = self.catalog.evaluation
+        rubric = merge_rubric(
+            evaluation.get("defaults") or {},
+            (evaluation.get("channels") or {}).get(handoff.channel),
+            (evaluation.get("styles") or {}).get(handoff.style),
+        )
+        reference = {}
+        if handoff.research:
+            brief = json.loads(Path(handoff.research.brief_path).read_text(encoding="utf-8"))
+            selected = next(topic for topic in brief["topics"] if topic["topic_id"] == brief["selected_topic_id"])
+            reference = selected.get("reference_story") or {}
+        frames = sample_frames(video_path, run_dir / "evaluation" / "frames")
+        judge = HeuristicJudge() if handoff.dry_run else LlmJudge()
+        report = EvaluateCut(FfmpegMediaProbe(), judge, self.services.similarity).execute(
+            run_id=handoff.run_id,
+            channel=handoff.channel,
+            style_id=handoff.style,
+            video_path=video_path,
+            script_payload=script_payload,
+            scenes=list(pack.get("scenes") or []),
+            palette=handoff.palette,
+            style={
+                "caption_size": style.caption.font_size,
+                "caption_margin_v": style.caption.margin_v,
+                "caption_alignment": style.caption.alignment,
+            },
+            spec=spec.model_dump(),
+            rubric=rubric,
+            reference=reference,
+            captions=_caption_cues(Path(handoff.assets.captions_path)),
+            voice_duration=_voice_duration(Path(handoff.assets.voiceover_path)),
+            frame_paths=frames,
+            destination_dir=run_dir / "evaluation",
+            dry_run=handoff.dry_run,
+        )
+        handoff.evaluation = EvaluationHandoff(
+            report_path=str(run_dir / "evaluation" / "report.json"),
+            markdown_path=str(run_dir / "evaluation" / "report.md"),
+            passed=report.passed,
+            retry_stage=report.retry_stage,
+        )
+        if report.passed:
+            handoff.status = "evaluation_complete"
+        store.write(handoff)
+        return handoff
+
+    def _retry_weakest(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
+        rubric = self.catalog.evaluation.get("defaults") or {}
+        retry = rubric.get("retry") or {}
+        if not retry.get("enabled", True) or not handoff.evaluation:
+            raise QualityGateFailed(_eval_failure(handoff))
+        pack = json.loads(Path(handoff.assets.pack_path).read_text(encoding="utf-8")) if handoff.assets else {}
+        cost = pack.get("cost") or {}
+        spent = float(cost.get("spent_usd") or 0.0)
+        cap = float(cost.get("cap_usd") or self.catalog.style(handoff.style).cost_cap_usd)
+        if spent >= cap:
+            raise QualityGateFailed(_eval_failure(handoff) + " Cost cap leaves no room for a retry.")
+        stage = handoff.evaluation.retry_stage or "production"
+        handoff.eval_retried = True
+        if stage == "script":
+            handoff.status = "research_complete"
+            handoff = self._script(handoff, run_dir, store)
+            handoff = self._reference_gate(handoff, run_dir, store)
+            handoff = self._assets(handoff, run_dir, store)
+            handoff = self._production(handoff, run_dir, store)
+        elif stage == "assets":
+            handoff.status = "script_complete"
+            handoff = self._assets(handoff, run_dir, store)
+            handoff = self._production(handoff, run_dir, store)
+        else:
+            handoff.status = "assets_complete"
+            handoff = self._production(handoff, run_dir, store)
+        handoff = self._quality(handoff, run_dir, store)
+        handoff = self._evaluate(handoff, run_dir, store)
+        if not handoff.evaluation or not handoff.evaluation.passed:
+            raise QualityGateFailed(_eval_failure(handoff))
+        store.write(handoff)
+        return handoff
+
     def _publish(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
         assert handoff.production is not None
         assert handoff.script is not None
@@ -715,6 +933,8 @@ class PipelineOrchestrator:
         ledger_path = run_dir / "analytics" / "run.json"
         self.services.record_run.execute(handoff, ledger_path)
         handoff.analytics = AnalyticsHandoff(ledger_path=str(ledger_path))
+        experiment = self._record_variant(handoff, run_dir)
+        self._write_warehouse(handoff, experiment)
         if handoff.research and handoff.script:
             script_payload = json.loads(
                 Path(next(iter(handoff.script.scripts.values()))).read_text(encoding="utf-8")
@@ -739,3 +959,48 @@ class PipelineOrchestrator:
         handoff.status = "logged" if handoff.status != "held_for_review" else "held_for_review"
         store.write(handoff)
         return handoff
+
+
+def _eval_failure(handoff: HandoffDocument) -> str:
+    if not handoff.evaluation:
+        return "Evaluation did not produce a report."
+    payload = json.loads(Path(handoff.evaluation.report_path).read_text(encoding="utf-8"))
+    failed = [item["detail"] for item in payload.get("checks") or [] if not item.get("passed")]
+    return "Evaluation failed: " + "; ".join(failed[:4])
+
+
+def _caption_cues(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    cues: list[dict] = []
+    blocks = path.read_text(encoding="utf-8").strip().split("\n\n")
+    for block in blocks:
+        lines = [line for line in block.splitlines() if line.strip()]
+        timing = next((line for line in lines if "-->" in line), "")
+        if not timing:
+            continue
+        start_raw, end_raw = [part.strip() for part in timing.split("-->")]
+        cues.append({"start": _srt_seconds(start_raw), "end": _srt_seconds(end_raw)})
+    return cues
+
+
+def _srt_seconds(value: str) -> float:
+    hours, minutes, rest = value.replace(",", ".").split(":")
+    return int(hours) * 3600 + int(minutes) * 60 + float(rest)
+
+
+def _voice_duration(path: Path) -> float:
+    if not path.exists():
+        return 0.0
+    import subprocess
+
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    try:
+        return float(result.stdout.strip())
+    except ValueError:
+        return 0.0

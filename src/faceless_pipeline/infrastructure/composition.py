@@ -79,6 +79,7 @@ class PipelineServices:
     clip_usage: JsonClipUsageLedger
     cadence: JsonCadenceLedger
     similarity: TokenCosineSimilarity
+    cost_budget: CostBudget
     vision: LlmVisionReviewer | MockVisionReviewer | None = None
 
 
@@ -211,6 +212,7 @@ def build_services(
         clip_usage=clip_usage,
         cadence=cadence,
         similarity=similarity,
+        cost_budget=budget,
         vision=(
             MockVisionReviewer()
             if dry_run or llm is None

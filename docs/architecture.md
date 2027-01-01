@@ -14,8 +14,9 @@ Infrastructure adapters sit outside the domain.
 | Asset sourcing | Visual need, B-roll clip, asset pack | `BrollLibrary`, `AssetPack` | Voice, library-first visuals, captions, music |
 | Video production | Timeline, shot, master cut | `MasterCut` | Assemble a 9:16 video with burned captions |
 | Publishing | Publication plan, upload receipt | `PublicationPlan` | Post or dry-run a finished cut |
-| Performance analytics | Run ledger, reuse counts | `RunLedgerEntry` | Record what ran so later ranking can learn |
+| Performance analytics | Run ledger, reuse counts, warehouse | `RunLedgerEntry` | Record what ran, and keep dashboard-ready facts keyed by platform, channel, and video |
 | Quality and compliance | Source, claim, gate, novelty | `QualityReport` | Block publishing when a Short is unsourced, repetitive, or visually stale |
+| Evaluation | Rubric, score, retry, published metrics | `EvaluationReport` | Score the finished cut before upload and compare later analytics |
 
 A shared kernel holds identifiers (`RunId`, `NicheId`, `PlatformId`) and media
 values (`Duration`, `FrameSize`). It stays small on purpose.

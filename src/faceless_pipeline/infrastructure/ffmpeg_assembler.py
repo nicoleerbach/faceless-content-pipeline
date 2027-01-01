@@ -135,6 +135,7 @@ class FfmpegVideoAssembler:
             vf_parts.append(ass_filter)
 
         destination.parent.mkdir(parents=True, exist_ok=True)
+        mixed_audio = _normalize_loudness(mixed_audio, work / "mix_loud.wav")
         command = ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(silent_video), "-i", str(mixed_audio)]
         if overlay_path is not None:
             command.extend(["-stream_loop", "-1", "-i", str(overlay_path)])
@@ -231,6 +232,7 @@ def _render_motion_cut(timeline: Timeline, destination: Path, thumbnail: Path, w
         effects = library.ensure(work / "sfx")
         final_audio = work / "mix_sfx.wav"
         mix_sfx(mixed_audio, events, effects, final_audio, timeline.sfx_volume)
+    final_audio = _normalize_loudness(final_audio, work / "mix_loud.wav")
     destination.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [
@@ -330,6 +332,23 @@ def _normalize_shot(
         check=True,
         capture_output=True,
     )
+
+
+def _normalize_loudness(source: Path, destination: Path) -> Path:
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-y",
+            "-i",
+            str(source),
+            "-af",
+            "loudnorm=I=-14:TP=-1.5:LRA=11",
+            str(destination),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return destination
 
 
 def _mix_audio(

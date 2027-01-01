@@ -1,0 +1,28 @@
+# Continuous improvement guardrails. Auto-apply only inside these ranges.
+# Anything else is a recommendation for a person to approve.
+
+schema_version: "1.0"
+
+defaults:
+  baseline_window: 8
+  min_sample_for_verdict: 3
+  noise_band:
+    average_view_percentage: 3.0
+    views: 25
+  max_levers_per_experiment: 2
+  guardrails:
+    length_sec: {min: 45, max: 60}
+    cut_pace_sec: {min: 1.0, max: 2.0}
+    type_size: {min: 120, max: 180}
+  locked_levers:
+    - style_id
+    - voice
+    - niche
+    - cadence
+
+channels:
+  forged_story:
+    guardrails:
+      length_sec: {min: 48, max: 60}
+      cut_pace_sec: {min: 1.0, max: 2.0}
+      type_size: {min: 140, max: 170}

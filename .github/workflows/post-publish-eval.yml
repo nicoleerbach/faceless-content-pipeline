@@ -1,0 +1,42 @@
+name: Post-publish evaluation
+
+on:
+  schedule:
+    # Daily check. Each video is scored at about 48h and 7d by the evaluator.
+    - cron: "30 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_FORGED_STORY_CLIENT_ID: ${{ secrets.YOUTUBE_FORGED_STORY_CLIENT_ID }}
+      YOUTUBE_FORGED_STORY_CLIENT_SECRET: ${{ secrets.YOUTUBE_FORGED_STORY_CLIENT_SECRET }}
+      YOUTUBE_FORGED_STORY_REFRESH_TOKEN: ${{ secrets.YOUTUBE_FORGED_STORY_REFRESH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Restore run history
+        uses: actions/cache@v4
+        with:
+          path: |
+            runs/history.jsonl
+            runs/evaluation
+          key: post-publish-eval-${{ github.run_id }}
+          restore-keys: |
+            post-publish-eval-
+      - name: Evaluate published videos
+        run: python pipeline.py --evaluate-published
