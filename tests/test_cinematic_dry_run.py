@@ -66,7 +66,8 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     orders = [beat["reference_order"] for beat in script["beats"]]
     assert orders == sorted(orders)
     spoken = " ".join(beat["text"] for beat in script["beats"])
-    for fact in ("1872", "10.5", "22.5", "48", "108", "350", "8000", "10000", "week"):
+    # The outline's 12 on-screen lines; facts left off screen stay in the outline.
+    for fact in ("1872", "pill", "48", "108", "350", "10,000", "week"):
         assert fact in spoken
     assert script["beats"][0]["background"] in {"accent", "black", "white"}
     assert script["beats"][0]["impact_word"]
