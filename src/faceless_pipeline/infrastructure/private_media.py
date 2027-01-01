@@ -90,7 +90,8 @@ class R2Store:
 
     def _aws(self, *args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["aws", *args, "--endpoint-url", self.endpoint, "--only-show-errors"],
+            # `s3 ls` doesn't take --only-show-errors; the copy commands do.
+            ["aws", *args, "--endpoint-url", self.endpoint, *([] if "ls" in args[:2] else ["--only-show-errors"])],
             env=self._env,
             check=True,
             capture_output=True,
