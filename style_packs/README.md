@@ -55,7 +55,9 @@ Stills, a contact sheet and `pack_report.json` land in the run's
 
 ## Cutouts
 
-Stills are generated on a chroma-green background and keyed out, then the
+Stills are generated with the Higgsfield API (the pack's `images.model`,
+Muse Image 2.0 by default, $0.01 each; key setup is in docs/secrets.md) on a
+chroma-green background and keyed out, then the
 pack's photo treatment runs (for `how_its_made`, black and white with only the
 accent color kept). If the optional `rembg` package is installed it is used
 for stills without a green background; otherwise a border flood fill is used.

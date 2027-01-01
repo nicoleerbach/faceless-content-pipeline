@@ -182,7 +182,13 @@ class AccentDisc(Recipe):
         for index in range(shown):
             angle = 2 * math.pi * index / count + spin
             _chevron(
-                draw, cx + ring * math.cos(angle), cy + ring * math.sin(angle), angle + math.pi / 2, int(28 * ctx.scale), ctx.pop_color(), width=max(3, int(6 * ctx.scale))
+                draw,
+                cx + ring * math.cos(angle),
+                cy + ring * math.sin(angle),
+                angle + math.pi / 2,
+                int(28 * ctx.scale),
+                ctx.pop_color(),
+                width=max(3, int(6 * ctx.scale)),
             )
         HandReveal().draw(canvas, ctx, max(0.0, t - 0.12))
 

@@ -186,6 +186,7 @@ Optional:
 
 - `PEXELS_API_KEY`, `PIXABAY_API_KEY` for free stock
 - `ELEVENLABS_API_KEY` only for an ElevenLabs voice
+- `HIGGSFIELD_KEY_ID` and `HIGGSFIELD_KEY_SECRET` for style pack stills (Forged Story), about $0.01 each
 - `XAI_API_KEY` for primary Grok Imagine cinematic visuals and dramatic xAI TTS
 - `HIGGSFIELD_API_KEY` only if `higgsfield_upgrade` is enabled on the cinematic style
 - `YOUTUBE_API_KEY` for richer research

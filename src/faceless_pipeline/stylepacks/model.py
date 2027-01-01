@@ -114,7 +114,9 @@ class PackImages:
     prompt: str
     aspect_ratio: str = "1:1"
     treatment: str = "grayscale_keep_accent"
-    cost_usd: float = 0.02
+    cost_usd: float = 0.01
+    model: str = "meta/muse-image-2.0/text-to-image"
+    resolution: str = "1k"
 
 
 @dataclass(frozen=True)
@@ -238,7 +240,9 @@ def parse_style_pack(raw: dict, folder: Path, base: Path) -> StylePack:
         prompt=str(images_raw.get("prompt") or "{subject}"),
         aspect_ratio=str(images_raw.get("aspect_ratio") or "1:1"),
         treatment=str(images_raw.get("treatment") or "none"),
-        cost_usd=float(images_raw.get("cost_usd", 0.02)),
+        cost_usd=float(images_raw.get("cost_usd", 0.01)),
+        model=str(images_raw.get("model") or "meta/muse-image-2.0/text-to-image"),
+        resolution=str(images_raw.get("resolution") or "1k"),
     )
     sfx_raw = raw.get("sfx") or {}
     sfx = PackSfx(

@@ -1,8 +1,9 @@
 """Visual providers for style packs: one photo still per beat, cut out and treated.
 
-Live runs generate a black-and-white photo on a plain white background with
-Grok Imagine (the key the pipeline already has), cut it out, apply the pack's
-photo treatment and save the cutout next to the clip. The library keeps the
+Live runs generate a black-and-white photo on a chroma-green background with
+the Higgsfield API (Muse Image 2.0 by default, as in the video the look was
+copied from), key it out, apply the pack's photo treatment and save the cutout
+next to the clip. The library keeps the
 cutout with the clip, so later videos can reuse it the way they reuse b-roll.
 Dry runs draw a stand-in so layouts and timing can be checked without a key.
 """
@@ -14,6 +15,8 @@ import io
 import logging
 import os
 import subprocess
+import time
+import uuid
 from pathlib import Path
 
 import httpx
@@ -21,6 +24,7 @@ from PIL import Image
 
 from faceless_pipeline.assets.domain.cost import CostBudget
 from faceless_pipeline.assets.domain.model import BrollClip, VisualNeed
+from faceless_pipeline.infrastructure.cinematic_visuals import _higgsfield_token
 from faceless_pipeline.shared_kernel.media import Duration, FrameSize
 from faceless_pipeline.stylepacks.imaging import draw_stand_in, remove_background, treat
 from faceless_pipeline.stylepacks.model import StylePack
@@ -47,18 +51,24 @@ class PackStillProvider:
         self.budget = budget
 
     def acquire(self, need: VisualNeed, destination_dir: Path, frame: FrameSize) -> BrollClip | None:
-        api_key = os.getenv("XAI_API_KEY", "").strip()
-        if not api_key:
+        token = _higgsfield_token()
+        if not token:
             return None
         cost = self.pack.images.cost_usd
         if self.budget and not self.budget.can_spend(cost):
             return None
         prompt = image_prompt(self.pack, need)
-        raw = _grok_still(api_key, prompt, self.pack.images.aspect_ratio)
+        raw = higgsfield_still(
+            token,
+            prompt,
+            model=self.pack.images.model,
+            aspect_ratio=self.pack.images.aspect_ratio,
+            resolution=self.pack.images.resolution,
+        )
         if raw is None:
             return None
         if self.budget:
-            self.budget.record(provider="grok_imagine", amount=cost, detail=f"pack still: {need.query}")
+            self.budget.record(provider="higgsfield_image", amount=cost, detail=f"pack still: {need.query}")
         image = Image.open(io.BytesIO(raw))
         topic = self.pack.palette.for_topic(" ".join([need.query, " ".join(need.tags)]))
         cutout = treat(remove_background(image), self.pack.images.treatment, topic.accent)
@@ -133,22 +143,76 @@ def _clip_from_cutout(
     )
 
 
-def _grok_still(api_key: str, prompt: str, aspect_ratio: str) -> bytes | None:
+_DONE = {"completed"}
+_STOPPED = {"failed", "nsfw", "canceled", "cancelled"}
+
+
+def higgsfield_still(
+    token: str,
+    prompt: str,
+    *,
+    model: str = "meta/muse-image-2.0/text-to-image",
+    aspect_ratio: str = "1:1",
+    resolution: str = "1k",
+    timeout_sec: float = 240.0,
+    poll_sec: float = 3.0,
+    client: httpx.Client | None = None,
+) -> bytes | None:
+    """Make one still with the Higgsfield API and return the image bytes.
+
+    The API queues the request, so this polls the status URL until the image is
+    ready. Failed or blocked requests are not charged and return None, which
+    lets the pipeline fall through to its next visual source.
+    """
+
+    base = os.getenv("HIGGSFIELD_BASE_URL", "https://api.higgsfield.ai").rstrip("/")
+    headers = {
+        "Authorization": f"Key {token}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    own_client = client is None
+    http = client or httpx.Client(timeout=60.0)
     try:
-        response = httpx.post(
-            "https://api.x.ai/v1/images/generations",
-            headers={"Authorization": f"Bearer {api_key}"},
-            json={"model": "grok-imagine-image", "prompt": prompt, "aspect_ratio": aspect_ratio},
-            timeout=90.0,
+        submitted = http.post(
+            f"{base}/{model.strip('/')}",
+            headers={**headers, "Idempotency-Key": str(uuid.uuid4())},
+            json={"prompt": prompt, "aspect_ratio": aspect_ratio, "resolution": resolution},
         )
-        response.raise_for_status()
-        data = response.json().get("data") or []
-        if not data:
-            return None
-        url = data[0].get("url")
-        if not url:
-            return None
-        return httpx.get(url, timeout=60.0).content
-    except httpx.HTTPError as exc:
-        logger.warning("Grok still failed: %s", exc)
+        submitted.raise_for_status()
+        payload = submitted.json()
+        status_url = payload.get("status_url") or (
+            f"{base}/requests/{payload['request_id']}/status" if payload.get("request_id") else ""
+        )
+        deadline = time.monotonic() + timeout_sec
+        while True:
+            status = str(payload.get("status") or "").lower()
+            if status in _DONE:
+                url = _image_url(payload)
+                return http.get(url, timeout=60.0).content if url else None
+            if status in _STOPPED:
+                logger.warning("Higgsfield still ended as %s", status)
+                return None
+            if not status_url or time.monotonic() > deadline:
+                logger.warning("Higgsfield still timed out")
+                return None
+            time.sleep(poll_sec)
+            polled = http.get(status_url, headers=headers)
+            polled.raise_for_status()
+            payload = polled.json()
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        logger.warning("Higgsfield still failed: %s", exc)
         return None
+    finally:
+        if own_client:
+            http.close()
+
+
+def _image_url(payload: dict) -> str | None:
+    images = payload.get("images") or []
+    if images and isinstance(images[0], dict) and images[0].get("url"):
+        return str(images[0]["url"])
+    image = payload.get("image")
+    if isinstance(image, dict) and image.get("url"):
+        return str(image["url"])
+    return None

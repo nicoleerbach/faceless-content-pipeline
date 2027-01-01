@@ -47,9 +47,9 @@ Prefixed secrets win when present. Forged Story falls back to the unprefixed `YO
 |---|---|
 | `ELEVENLABS_API_KEY` | Only if a voice in `configs/voices.yaml` sets `provider: elevenlabs` |
 | `XAI_API_KEY` | Primary cinematic visuals: Grok Imagine lite 720p image-to-video plus stills, and xAI dramatic TTS |
-| `HIGGSFIELD_API_KEY` | Optional upgrade only when `higgsfield_upgrade: true` |
-| `HIGGSFIELD_KEY_ID` | Optional Higgsfield key id if not using the combined key |
-| `HIGGSFIELD_KEY_SECRET` | Optional Higgsfield key secret |
+| `HIGGSFIELD_KEY_ID` | Higgsfield API key id. Style packs (Forged Story) make their cutout stills with it, and the optional video upgrade uses it too |
+| `HIGGSFIELD_KEY_SECRET` | Higgsfield API key secret, paired with the key id |
+| `HIGGSFIELD_API_KEY` | Instead of the two above: the key as `KEY_ID:KEY_SECRET` in one secret |
 | `HIGGSFIELD_BASE_URL` | Higgsfield API base URL |
 | `HIGGSFIELD_VIDEO_MODEL` | Optional model path, default Wan 3.0 text-to-video |
 
@@ -61,7 +61,8 @@ The default per-video cap is $1.50.
 |---|---|---|
 | `XAI_API_KEY` | Grok Imagine lite 720p image-to-video and stills | About $0.80-$1.20 |
 | `XAI_API_KEY` | xAI dramatic TTS | Under $0.01 |
-| `HIGGSFIELD_API_KEY` | Optional Higgsfield upgrade | About $1.50-$2.50, still limited by the $1.50 cap unless the cap is raised |
+| `HIGGSFIELD_KEY_ID` + `HIGGSFIELD_KEY_SECRET` | Style pack stills, Muse Image 2.0 at $0.01 each | About $0.10-$0.12 (10-12 stills) |
+| `HIGGSFIELD_API_KEY` | Optional Higgsfield video upgrade | About $1.50-$2.50, still limited by the $1.50 cap unless the cap is raised |
 | `ELEVENLABS_API_KEY` | Optional dramatic voice | About $0.03-$0.05 |
 | `LLM_API_KEY` | Live research and scripts | A few cents |
 
@@ -89,3 +90,17 @@ only a status and cost JSON. Logs redact secret values and bearer tokens.
 
 The publisher refreshes an access token on each live upload. Tokens never
 belong in `configs/platforms.yaml`.
+
+## Higgsfield API key for style pack stills
+
+The Higgsfield API bills a prepaid dollar balance that is separate from a
+Higgsfield web plan's credits; plan credits can't be moved to it.
+
+1. Sign in at console.higgsfield.ai with the Higgsfield account.
+2. Add funds to the API balance (the minimum top-up is $5, about 500 stills).
+3. Create an API key. It shows a key id and a secret once.
+4. In GitHub, Settings > Secrets and variables > Actions, add
+   `HIGGSFIELD_KEY_ID` and `HIGGSFIELD_KEY_SECRET`.
+
+Without the key, a style pack run falls back to the b-roll library and then to
+drawn stand-ins, so the video still renders but with placeholder pictures.

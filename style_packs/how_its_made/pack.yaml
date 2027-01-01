@@ -77,7 +77,10 @@ images:
     correct hands if any. No text, no logo, no shadow.
   aspect_ratio: "1:1"
   treatment: grayscale_keep_accent
-  cost_usd: 0.02
+  # Higgsfield API, Muse Image 2.0: $0.01 per image from the API's prepaid balance.
+  model: meta/muse-image-2.0/text-to-image
+  resolution: 1k
+  cost_usd: 0.01
 
 sfx:
   hero_pop: click
