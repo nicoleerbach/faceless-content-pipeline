@@ -89,6 +89,10 @@ jobs:
       YOUTUBE_CURIOUS_DESK_CLIENT_SECRET: ${{ secrets.YOUTUBE_CURIOUS_DESK_CLIENT_SECRET }}
       YOUTUBE_CURIOUS_DESK_REFRESH_TOKEN: ${{ secrets.YOUTUBE_CURIOUS_DESK_REFRESH_TOKEN }}
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       REVIEW_AGE_RECIPIENT: ${{ secrets.REVIEW_AGE_RECIPIENT || vars.REVIEW_AGE_RECIPIENT }}
     steps:
       - name: Check out repository
@@ -107,11 +111,15 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Restore B-roll library and run history
+      - name: Restore private media
+        # Music, reference frames and the b-roll library live in private storage
+        # (Cloudflare R2), not in this public repo or its build cache.
+        run: python scripts/private_media.py pull
+
+      - name: Restore run history
         uses: actions/cache@v4
         with:
           path: |
-            library/broll
             runs/history.jsonl
             runs/script_archive.jsonl
             runs/clip_usage.jsonl
@@ -129,6 +137,10 @@ jobs:
             --count "${{ github.event.inputs.count || '1' }}" \
             ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }} \
             ${{ github.event.inputs.review_mode == 'true' && '--review-mode' || '' }}
+
+      - name: Save private media
+        if: always()
+        run: python scripts/private_media.py push
 
       - name: Upload encrypted review packet
         if: always()

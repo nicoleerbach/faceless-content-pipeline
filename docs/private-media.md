@@ -26,9 +26,28 @@ Fonts under `assets/fonts/` are open-licensed (OFL) and are fine to commit.
 
 ## Where private files live
 
-Private files are restored into the ignored `private/` folder and the pack
-folders before a run. How they get there is set up separately; see the open
-issue on private storage.
+A private Cloudflare R2 bucket. `configs/private_media.yaml` maps each ignored
+folder in the checkout to a folder in the bucket:
+
+| In the checkout | In the bucket | Before a run | After a run |
+| --- | --- | --- | --- |
+| `library/music/packs/` | `music/packs/` | restored | |
+| `style_packs/how_its_made/reference/` | `style_packs/how_its_made/reference/` | restored | |
+| `library/broll/` (clips, cutouts, index) | `broll/` | restored | saved |
+| `runs/` (videos, stills, reports) | `runs/` | | saved |
+
+`scripts/private_media.py pull` and `push` do this in the daily workflow. The
+b-roll library used to sit in the GitHub Actions cache; it doesn't any more,
+because a public repo's cache can be read by pull request workflows.
+
+All storage code is in `src/faceless_pipeline/infrastructure/private_media.py`.
+To move to another store, copy the bucket's files over and change `backend`
+in the config (a `local` folder backend exists for local runs and tests; a new
+backend is one class with `pull`, `push` and `check`).
+
+Without the R2 secrets, pull and push are skipped and runs use stand-ins.
+Setup steps are in docs/secrets.md. The "Private media check" workflow proves
+the key works.
 
 ## Adding a new private file
 

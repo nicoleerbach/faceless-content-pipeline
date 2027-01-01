@@ -104,3 +104,23 @@ Higgsfield web plan's credits; plan credits can't be moved to it.
 
 Without the key, a style pack run falls back to the b-roll library and then to
 drawn stand-ins, so the video still renders but with placeholder pictures.
+
+## Cloudflare R2 for private media
+
+Private media (music, reference frames, b-roll, renders) lives in a private R2
+bucket; see docs/private-media.md. The first 10 GB are free.
+
+1. Sign in or sign up at dash.cloudflare.com, then open R2 Object Storage and
+   turn it on (Cloudflare may ask for a payment card even on the free tier).
+2. Create a bucket, for example `forged-story-media`. Leave public access off.
+3. In R2, open Manage API tokens and create an Account API token with
+   "Object Read & Write", limited to that bucket. Copy the Access Key ID and
+   Secret Access Key it shows once. Your Account ID is on the R2 overview page.
+4. In GitHub, Settings > Secrets and variables > Actions, add:
+   - `R2_ACCOUNT_ID`
+   - `R2_ACCESS_KEY_ID`
+   - `R2_SECRET_ACCESS_KEY`
+   - `R2_BUCKET` (the bucket name)
+5. Upload the existing pack music to `music/packs/how_its_made/tracks/` and the
+   reference frames to `style_packs/how_its_made/reference/` in the bucket.
+6. Run the "Private media check" workflow from the Actions tab.

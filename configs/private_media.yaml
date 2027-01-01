@@ -1,0 +1,37 @@
+# Where the pipeline keeps media that must not go in this public repo.
+# See docs/private-media.md. Switching storage later means copying the files
+# over and changing `backend` (and its settings); the folders stay the same.
+backend: r2            # r2 | local | none
+
+r2:
+  # Filled from GitHub secrets at run time; nothing secret is written here.
+  account_id_env: R2_ACCOUNT_ID
+  access_key_id_env: R2_ACCESS_KEY_ID
+  secret_access_key_env: R2_SECRET_ACCESS_KEY
+  bucket_env: R2_BUCKET
+
+local:
+  # For local runs and tests: a folder outside the repo.
+  root_env: PRIVATE_MEDIA_DIR
+
+# Each folder in the repo checkout and where it lives in private storage.
+# pull: restored before a run. push: saved after a run.
+folders:
+  - local: library/music/packs
+    remote: music/packs
+    pull: true
+    push: false
+  - local: style_packs/how_its_made/reference
+    remote: style_packs/how_its_made/reference
+    pull: true
+    push: false
+  - local: library/broll
+    remote: broll
+    pull: true
+    push: true
+  - local: runs
+    remote: runs
+    pull: false
+    push: true
+    # Working files that can be rebuilt from the rest are left out.
+    exclude: ["*.wav", "*picture.mp4", "*_motion.png", "*.jsonl"]
