@@ -166,6 +166,8 @@ class StyleConfig(BaseModel):
     layouts: list[str] = Field(default_factory=list)
     motions: list[str] = Field(default_factory=list)
     visual_prompts: StyleVisualPrompts = Field(default_factory=StyleVisualPrompts)
+    # A style pack folder under style_packs/ drives the shared motion-graphics engine.
+    style_pack: str | None = None
 
 
 class StylesFile(BaseModel):

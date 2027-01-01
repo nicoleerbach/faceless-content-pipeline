@@ -33,7 +33,7 @@ from faceless_pipeline.orchestration.handoff import (
     ScriptHandoff,
 )
 from faceless_pipeline.orchestration.retry import with_retries
-from faceless_pipeline.quality.domain.model import QualityReport, SourceCitation
+from faceless_pipeline.quality.domain.model import GateResult, QualityReport, SourceCitation
 from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
 from faceless_pipeline.quality.domain.services import (
     CadencePolicy,
@@ -53,6 +53,7 @@ from faceless_pipeline.shared_kernel.errors import QualityGateFailed
 from faceless_pipeline.shared_kernel.identity import NicheId, RunId
 from faceless_pipeline.shared_kernel.media import Duration
 from faceless_pipeline.shared_kernel.palette import lock_palette
+from faceless_pipeline.stylepacks import load_style_pack
 
 logger = logging.getLogger(__name__)
 
@@ -294,6 +295,12 @@ class PipelineOrchestrator:
         topic = topic_from_brief_payload(brief_payload)
         niche = self.catalog.niche(handoff.niche)
         prompt = self.catalog.prompt_path(niche.script.prompt).read_text(encoding="utf-8")
+        style = self.catalog.style(handoff.style)
+        layouts = list(style.layouts)
+        if style.style_pack:
+            style_pack = load_style_pack(style.style_pack, self.root)
+            prompt += style_pack.script_rules_block()
+            layouts = list(style_pack.recipes)
         scripts = self.services.write_scripts.execute(
             niche=niche,
             topic=topic,
@@ -303,7 +310,7 @@ class PipelineOrchestrator:
             prompt_template=prompt,
             destination_dir=run_dir / "script",
             art_direction=self._art_direction(handoff.style),
-            layouts=list(self.catalog.style(handoff.style).layouts),
+            layouts=layouts,
             motions=list(self.catalog.style(handoff.style).motions),
         )
         handoff.script = ScriptHandoff(
@@ -696,10 +703,23 @@ class PipelineOrchestrator:
             destination_dir=run_dir / "quality" / "frames",
         )
         scenes = list(pack.get("scenes") or [])
+        style = self.catalog.style(handoff.style)
+        pack_work = video_path.parent / "ffmpeg_work"
+        pack_manifest = _load_json_list(pack_work / "pack_manifest.json") if style.style_pack else []
+        references: list[Path] = []
+        if style.style_pack:
+            pack_report = json.loads((pack_work / "pack_report.json").read_text(encoding="utf-8"))
+            report.add(_pack_motion_gate(pack_report))
+            stills = sorted(pack_work.glob("stills/scene_[0-9][0-9].png"))
+            if stills:
+                frames = stills
+            references = [path for path in load_style_pack(style.style_pack, self.root).references if path.exists()]
         layout_frames = []
         for index, frame_path in enumerate(frames):
             scene = scenes[index] if index < len(scenes) else {}
-            if self.catalog.style(handoff.style).edit_template == "cinematic":
+            if pack_manifest:
+                measured = pack_manifest[min(index, len(pack_manifest) - 1)]
+            elif style.edit_template == "cinematic":
                 measured = measure_frame_layout(frame_path, scene)
             else:
                 measured = {
@@ -743,6 +763,7 @@ class PipelineOrchestrator:
                         image_path=frame_path,
                         beat_text=beat_text,
                         topic_title=report.topic_title,
+                        reference_path=references[index % len(references)] if references else None,
                     )
                 )
             report.add(
@@ -751,6 +772,9 @@ class PipelineOrchestrator:
                     min_subject=quality.vision_min_subject,
                     min_text=quality.vision_min_text,
                     min_overall=quality.vision_min_overall,
+                    min_style=load_style_pack(style.style_pack, self.root).vision_min_style
+                    if style.style_pack and references
+                    else 0.0,
                 )
             )
         report_path = run_dir / "quality" / "report.json"
@@ -765,6 +789,7 @@ class PipelineOrchestrator:
                     "sources": [asdict(source) for source in report.sources],
                     "results": [asdict(result) for result in report.results],
                     "contains_synthetic_media": needs,
+                    "numbers_to_check": _numbers_to_check(beats),
                 },
                 indent=2,
             )
@@ -1004,3 +1029,33 @@ def _voice_duration(path: Path) -> float:
         return float(result.stdout.strip())
     except ValueError:
         return 0.0
+
+
+def _load_json_list(path: Path) -> list[dict]:
+    if not path.exists():
+        return []
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    return list(payload) if isinstance(payload, list) else []
+
+
+def _pack_motion_gate(pack_report: dict) -> GateResult:
+    """Words must stay readable while the scene animates, not only once it settles."""
+
+    cluttered = [item for item in pack_report.get("checks") or [] if not item.get("mid_motion_ok", True)]
+    if cluttered:
+        scenes = ", ".join(str(item.get("scene")) for item in cluttered)
+        return GateResult("pack_motion", False, f"Moving artwork covers the headline mid-motion in scene {scenes}.")
+    return GateResult("pack_motion", True, "Headlines stay readable while scenes animate.")
+
+
+def _numbers_to_check(beats: list[dict]) -> list[dict]:
+    """Every on-screen number, so the reviewer can confirm it before approving."""
+
+    found = []
+    for beat in beats:
+        text = str(beat.get("text") or "")
+        if any(char.isdigit() for char in text):
+            found.append(
+                {"line": text, "claim": str(beat.get("claim") or ""), "sources": list(beat.get("source_ids") or [])}
+            )
+    return found

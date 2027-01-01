@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "notes": "Tracks for the how_its_made style pack. Times are measured from the file with scripts/check_music_track.py. The engine ends each video on end_hit_sec and lets it ring out to track_end_sec.",
+  "tracks": [
+    {
+      "track_id": "documentary_groove_120_a",
+      "file": "tracks/documentary_groove_120_a.mp3",
+      "bpm": 120,
+      "downbeat_sec": 0.05,
+      "duration_sec": 48.04,
+      "end_hit_sec": 44.05,
+      "track_end_sec": 46.9,
+      "hits_sec": [28.05, 32.05, 44.05],
+      "quiet_sec": [[30.4, 31.8]],
+      "mood": ["documentary", "playful", "crafted"],
+      "source": "Higgsfield, elevenlabs_music_v2_5, made 2027-01-01 for Forged Story (4.36 credits)",
+      "license": "Generated in the channel owner's Higgsfield account for use on the channel",
+      "prompt": "Instrumental only, exactly 120 BPM, 4/4, downbeat at 0 seconds. Punchy minimalist documentary groove for kinetic typography: tight dry drum kit, stomps and handclaps, upright bass riff, muted piano stabs, snappy wood percussion like a bat crack. Confident, crafted, playful and cinematic. A clear accent every bar, a short breakdown around 22 seconds, then a big final hit at 28 seconds that rings out to the end. No vocals."
+    }
+  ]
+}

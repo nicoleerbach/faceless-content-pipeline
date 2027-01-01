@@ -22,14 +22,15 @@ def test_catalog_loads_example_niches_and_platform_specs(repo_root):
     assert catalog.style("cinematic_story").display_name == "Forged Story"
     assert catalog.style("forged_story").cost_cap_usd == 1.50
     assert catalog.style("forged_story").higgsfield_upgrade is False
-    assert catalog.style("forged_story").visual_fallback_chain[1] == "grok_imagine"
+    assert catalog.style("forged_story").visual_fallback_chain[1] == "pack_still"
+    assert catalog.style("forged_story").style_pack == "how_its_made"
     assert catalog.style("forged_story").caption.font_name == "Inter"
     assert catalog.style("forged_story").accent_color == "#C8102E"
     assert catalog.style("forged_story").palette.accents["baseball"] == "#C8102E"
     assert catalog.style("forged_story").finishing.grain is False
     assert catalog.style("forged_story").pacing.ken_burns is False
-    assert catalog.style("forged_story").layouts[0] == "hero_circle"
-    assert catalog.style("forged_story").type.setup_file == "Inter-ExtraBold.ttf"
+    assert catalog.style("forged_story").layouts[0] == "hero_drop"
+    assert catalog.style("forged_story").type.setup_file == "Inter-Regular.ttf"
     assert catalog.channel("forged_story").style == "forged_story"
     assert catalog.channel("curious_desk").style == "auto"
     assert (repo_root / "assets" / "fonts" / "GreatVibes-Regular.ttf").exists()

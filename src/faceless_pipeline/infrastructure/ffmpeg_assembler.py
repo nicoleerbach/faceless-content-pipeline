@@ -18,6 +18,10 @@ class FfmpegVideoAssembler:
         work = destination.parent / "ffmpeg_work"
         work.mkdir(parents=True, exist_ok=True)
         cinematic = timeline.edit_template == "cinematic"
+        if timeline.style_pack and timeline.scenes:
+            from faceless_pipeline.infrastructure.pack_assembler import render_pack_cut
+
+            return render_pack_cut(timeline, destination, thumbnail, work)
         if cinematic and timeline.scenes:
             return _render_motion_cut(timeline, destination, thumbnail, work)
         normalized: list[Path] = []

@@ -143,44 +143,48 @@ styles:
       context: ''
   forged_story:
     display_name: Forged Story
-    background_color: '#0B0B0B'
+    # The look lives in the style pack (style_packs/how_its_made). The fields
+    # below keep the older stages (palette lock, captions config, evaluation)
+    # in step with it.
+    style_pack: how_its_made
+    background_color: '#1B1E1A'
     accent_color: '#C8102E'
-    text_color: '#F7F4EC'
+    text_color: '#F1E7D6'
     visual_mode: cinematic
     script_mode: cinematic_story
     edit_template: cinematic
     fonts_dir: assets/fonts
     label_font: Inter
-    art_direction: 'Motion-graphics manufacturing story, 9:16, flat three-color fields,
-      grayscale context etchings, one glossy hero object cutout, huge dual-font type,
-      no camera moves, no grain.
+    art_direction: 'How-it''s-made motion graphics, 9:16: cream paper, black-and-white
+      photo cutouts with one pop of accent color, light type with one big italic
+      hero word per line, every cut on the beat.
 
       '
     cost_cap_usd: 1.5
     higgsfield_upgrade: false
-    dry_run_length_sec: 52
+    dry_run_length_sec: 30
     palette:
-      black: '#0B0B0B'
-      white: '#F7F4EC'
+      black: '#1B1E1A'
+      white: '#F1E7D6'
       default_accent: '#C8102E'
       accents:
         baseball: '#C8102E'
         apple: '#C41E3A'
         pencil: '#D97706'
-        guitar: '#C4A35A'
+        guitar: '#B8872F'
         soda: '#1D4E89'
         can: '#1D4E89'
     type:
       setup_font: Inter
-      impact_font: Great Vibes
-      setup_size: 156
-      impact_size: 360
-      setup_file: Inter-ExtraBold.ttf
-      impact_file: GreatVibes-Regular.ttf
+      impact_font: Playfair Display
+      setup_size: 96
+      impact_size: 270
+      setup_file: Inter-Regular.ttf
+      impact_file: PlayfairDisplay-Italic-VF.ttf
     sfx:
       enabled: true
       library_index: library/sfx/index.json
-      volume: 0.34
+      volume: 0.32
     caption:
       font_name: Inter
       font_size: 78
@@ -192,7 +196,7 @@ styles:
       spacing: 0
     pacing:
       clip_min_sec: 1.0
-      clip_max_sec: 2.0
+      clip_max_sec: 2.5
       ken_burns: false
     music:
       enabled: true
@@ -208,9 +212,8 @@ styles:
       beat_sec: 0.5
     visual_fallback_chain:
     - library
-    - grok_imagine
-    - higgsfield
-    - ken_burns
+    - pack_still
+    - pack_placeholder
     tags:
     - manufacturing
     - object
@@ -218,20 +221,21 @@ styles:
     - factory
     - baseball
     layouts:
-    - hero_circle
-    - drop_through
-    - closeup
-    - grid
-    - exploded
-    - counter
-    - split
-    - context_hero
-    - text_card
+    - hero_drop
+    - rain_pile
+    - tick_ring
+    - accent_disc
+    - tile_grid
+    - count_up
+    - day_row
+    - stamp
+    - layers
+    - hand_reveal
     motions:
     - drop
     - rise
     - slide
     - pop
     visual_prompts:
-      hero: glossy {hero} cutout on a flat solid field
-      context: grayscale factory or material etching of {hero}
+      hero: ''
+      context: ''

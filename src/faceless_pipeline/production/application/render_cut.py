@@ -50,6 +50,7 @@ class RenderMasterCut:
         timeline.sfx_enabled = style.sfx.enabled
         timeline.sfx_volume = style.sfx.volume
         timeline.sfx_index = Path(style.sfx.library_index)
+        timeline.style_pack = style.style_pack or ""
         if timeline.palette:
             timeline.accent_color = timeline.palette.get("accent", style.accent_color)
             timeline.background_color = timeline.palette.get("black", style.background_color)

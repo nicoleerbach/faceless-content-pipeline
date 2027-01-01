@@ -57,6 +57,8 @@ class Timeline:
     sfx_enabled: bool = False
     sfx_volume: float = 0.34
     sfx_index: Path | None = None
+    style_pack: str = ""
+    pack_root: Path | None = None
 
     def ensure_ready(self) -> None:
         if not self.shots:

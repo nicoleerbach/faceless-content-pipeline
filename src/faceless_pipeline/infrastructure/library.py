@@ -65,6 +65,10 @@ class FilesystemBrollLibrary:
         destination = self.clips_dir / f"{clip.clip_id}{suffix}"
         if source.resolve() != destination.resolve():
             shutil.copy2(source, destination)
+            # A style pack's cutout travels with its clip so later videos can reuse it.
+            sidecar = source.with_suffix(".cutout.png")
+            if sidecar.exists():
+                shutil.copy2(sidecar, destination.with_suffix(".cutout.png"))
         return BrollClip(
             clip_id=clip.clip_id,
             path=destination,

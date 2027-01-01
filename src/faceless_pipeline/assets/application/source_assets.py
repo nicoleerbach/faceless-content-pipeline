@@ -138,6 +138,8 @@ class SourceAssets:
                 "ken_burns",
                 "higgsfield",
                 "grok_imagine",
+                "pack_still",
+                "pack_placeholder",
             }
             if clip.clip_id in pack.generated_clip_ids and clip.source in generated:
                 score = max(score, min_line_match)
@@ -252,6 +254,9 @@ def _scenes_from_beats(beats: list[dict], clips: list) -> list[dict]:
             hero = Path(clip.path).with_name(f"hero_{digest}.png")
             context = Path(clip.path).with_name(f"context_{digest}.png")
             hero_path = str(hero) if hero.exists() else ""
+            cutout = Path(clip.path).with_suffix(".cutout.png")
+            if cutout.exists():
+                hero_path = str(cutout)
             context_path = str(context) if context.exists() else ""
         scenes.append(
             {
