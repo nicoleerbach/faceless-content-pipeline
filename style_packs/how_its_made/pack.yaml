@@ -70,13 +70,16 @@ recipe_hints:
 
 images:
   # {subject} is the beat's visual_query, a scene with hands, a tool or the finished object.
-  # {accent_detail} and {core_name} come from the topic palette; {framing} depends on the scene recipe.
+  # {accent_detail}, {core_name} and {product} come from the topic palette; {framing} depends on the scene recipe.
   prompt: >-
     Match the photo style of the reference image exactly: dramatic high-contrast black and white editorial
     studio photography, subtle film grain, magazine collage cutout, weathered realistic hands in dark
     work-shirt sleeves. Use the reference for its style only, not its content: no red disc and no baseball
-    unless the subject names one. New subject: {subject}. Everything is black and white except
-    {accent_detail}, which stays vivid {core_name}. At most two hands, anatomically correct. {framing}
+    unless the subject names one. New subject: {subject}. Everything is black and white. Only what is
+    {core_name} at this step stays vivid {core_name}, such as {accent_detail} once it exists; if nothing at
+    this step is {core_name}, the whole picture is black and white. Show only what the subject names: never
+    add a finished {product} to an earlier step. When the step happens in a factory machine, show that machine
+    doing the work, not hand tools. At most two hands, anatomically correct. {framing}
     Show each part exactly as it is at that step: a part made before the final stage has none of the finished
     object's features. Isolated on a flat, evenly lit, solid chroma-key green background (#00B140). No shadow,
     no text, no logo.

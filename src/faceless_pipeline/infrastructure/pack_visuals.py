@@ -69,6 +69,7 @@ def image_prompt(pack: StylePack, need: VisualNeed) -> str:
         subject=subject,
         accent_detail=topic.accent_detail,
         core_name=topic.core_name,
+        product=topic.name if topic.name != "default" else "object",
         framing=framing,
     )
 
@@ -104,9 +105,12 @@ class PackStillProvider:
             if self.budget and not self.budget.can_spend(cost):
                 break
             style_url = self._style_reference_url(token)
+            attempt_prompt = prompt
+            if attempt > 0 and self.reviews and self.reviews[-1].get("problem"):
+                attempt_prompt = f"{prompt} Fix this problem from the last try: {self.reviews[-1]['problem']}"
             raw = higgsfield_still(
                 token,
-                prompt,
+                attempt_prompt,
                 model=self.pack.images.style_model if style_url else self.pack.images.model,
                 aspect_ratio=self.pack.images.aspect_ratio,
                 resolution=self.pack.images.resolution,
@@ -116,7 +120,8 @@ class PackStillProvider:
                 break
             if self.budget:
                 self.budget.record(provider="higgsfield_image", amount=cost, detail=f"pack still: {need.query}")
-            cutout = treat(remove_background(Image.open(io.BytesIO(raw))), self.pack.images.treatment, topic.core_color)
+            keyed = remove_background(Image.open(io.BytesIO(raw)), soften_edges=need.layout not in BOTTOM_ANCHORED)
+            cutout = treat(keyed, self.pack.images.treatment, topic.core_color)
             if self.reviewer is None:
                 best = (1.0, cutout)
                 break

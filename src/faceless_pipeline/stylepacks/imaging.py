@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 _REMBG_SESSION = None
 
 
-def remove_background(image: Image.Image, *, tolerance: int = 38) -> Image.Image:
+def remove_background(image: Image.Image, *, tolerance: int = 38, soften_edges: bool = False) -> Image.Image:
     """Return an RGBA cutout with the background made transparent.
 
     An image that already has transparency is kept. A chroma-green background
@@ -26,7 +26,8 @@ def remove_background(image: Image.Image, *, tolerance: int = 38) -> Image.Image
     if alpha.min() < 250:
         return trim(rgba)
     if _green_border(rgba):
-        return trim(_green_key(rgba))
+        keyed = _green_key(rgba)
+        return trim(soften_cut_edges(keyed) if soften_edges else keyed)
     model = _rembg_cutout(rgba)
     if model is not None:
         return trim(model)
@@ -96,6 +97,30 @@ def _flood_cutout(image: Image.Image, tolerance: int) -> Image.Image:
     result = image.copy()
     result.putalpha(alpha_image)
     return result
+
+
+def soften_cut_edges(image: Image.Image, *, share: float = 0.12, touch: float = 0.02) -> Image.Image:
+    """Fade out a subject that the generator cut off at the frame's edge.
+
+    A sleeve or object cut by the picture's edge ends in a hard straight line,
+    which floats in mid-air once the cutout is placed on the paper. Where the
+    subject touches an edge, its last stretch fades to transparent instead.
+    """
+
+    rgba = image.convert("RGBA")
+    alpha = np.asarray(rgba.getchannel("A")).astype(np.float32)
+    height, width = alpha.shape
+    rows, cols = max(int(height * share), 1), max(int(width * share), 1)
+    if (alpha[-1, :] > 128).mean() > touch:
+        alpha[-rows:, :] *= np.linspace(1.0, 0.0, rows)[:, None]
+    if (alpha[0, :] > 128).mean() > touch:
+        alpha[:rows, :] *= np.linspace(0.0, 1.0, rows)[:, None]
+    if (alpha[:, 0] > 128).mean() > touch:
+        alpha[:, :cols] *= np.linspace(0.0, 1.0, cols)[None, :]
+    if (alpha[:, -1] > 128).mean() > touch:
+        alpha[:, -cols:] *= np.linspace(1.0, 0.0, cols)[None, :]
+    rgba.putalpha(Image.fromarray(np.clip(alpha, 0, 255).astype(np.uint8), "L"))
+    return rgba
 
 
 def trim(image: Image.Image, pad: int = 4) -> Image.Image:

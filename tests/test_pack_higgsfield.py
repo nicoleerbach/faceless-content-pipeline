@@ -112,6 +112,8 @@ def test_prompt_keeps_the_topic_core_colour_and_frames_by_recipe(repo_root):
     assert "enter from the bottom" in anchored
     baseball = pack_visuals.image_prompt(pack, _need(query="two hands sew a baseball with red thread"))
     assert "vivid yellow" in baseball  # the video's topic decides, not the words of one line
+    assert "never add a finished pencil to an earlier step" in prompt
+    assert "show that machine doing the work" in prompt
 
 
 class _Reviewer:
@@ -134,7 +136,7 @@ def test_a_weak_still_is_made_once_more_with_the_style_frame(monkeypatch, tmp_pa
     calls = []
 
     def fake_still(token, prompt, **kwargs):
-        calls.append(kwargs)
+        calls.append({**kwargs, "prompt": prompt})
         return _green_png()
 
     monkeypatch.setattr(pack_visuals, "higgsfield_still", fake_still)
@@ -150,6 +152,8 @@ def test_a_weak_still_is_made_once_more_with_the_style_frame(monkeypatch, tmp_pa
     assert calls[0]["model"] == "meta/muse-image-2.0/edit"
     assert calls[0]["image_urls"] == ["https://cdn/ref.jpg"]
     assert [item["score"] for item in provider.reviews] == [0.4, 0.9]
+    assert "Fix this problem" not in calls[0]["prompt"]
+    assert calls[1]["prompt"].endswith("Fix this problem from the last try: small")
     cutout = Image.open(pack_visuals.cutout_sidecar(clip.path)).convert("RGBA")
     r, g, b, a = cutout.getpixel((cutout.width // 2, cutout.height // 2))
     assert a > 200 and r > 200 and g > 150 and b < 80  # the yellow core colour survives the black-and-white treatment
@@ -192,3 +196,17 @@ def test_style_frame_upload_uses_a_presigned_url_without_the_api_key():
     assert seen[0].headers["Authorization"] == "Key id:secret"
     assert seen[1].method == "PUT" and "Authorization" not in seen[1].headers
     assert seen[1].content == b"jpeg"
+
+
+def test_a_subject_cut_by_the_frame_edge_fades_out_instead_of_ending_in_a_hard_line():
+    from faceless_pipeline.stylepacks.imaging import remove_background
+
+    image = Image.new("RGB", (200, 200), (0, 177, 64))
+    for x in range(60, 140):
+        for y in range(40, 200):  # a sleeve running off the bottom edge
+            image.putpixel((x, y), (40, 40, 40))
+    hard = remove_background(image)
+    soft = remove_background(image, soften_edges=True)
+    assert hard.getpixel((hard.width // 2, hard.height - 3))[3] > 200
+    assert soft.getpixel((soft.width // 2, soft.height - 3))[3] < 40
+    assert soft.getpixel((soft.width // 2, soft.height // 3))[3] > 200
