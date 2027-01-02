@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -37,6 +36,7 @@ from faceless_pipeline.infrastructure.llm import (
     MockTopicEvaluator,
     llm_client_from_env,
 )
+from faceless_pipeline.infrastructure.llm_providers import FallbackLlmClient, llm_configured
 from faceless_pipeline.infrastructure.music import LibraryMusicCatalog
 from faceless_pipeline.infrastructure.reference_stories import YamlReferenceStoryLibrary
 from faceless_pipeline.infrastructure.research_sources import (
@@ -81,6 +81,7 @@ class PipelineServices:
     similarity: TokenCosineSimilarity
     cost_budget: CostBudget
     vision: LlmVisionReviewer | MockVisionReviewer | None = None
+    llm: FallbackLlmClient | None = None
 
 
 def build_services(
@@ -201,10 +202,11 @@ def build_services(
                 "cinematic_placeholder": CinematicPlaceholderProvider(),
                 "procedural": ProceduralVisualProvider(),
                 "diagram": DiagramVisualProvider(),
+                **_pack_providers(style, budget, root, llm),
             },
             music=LibraryMusicCatalog(root / "library" / "music"),
         ),
-        render_cut=RenderMasterCut(FfmpegVideoAssembler()),
+        render_cut=RenderMasterCut(FfmpegVideoAssembler(project_root=root)),
         distribute=DistributeCuts(publishers),
         record_run=RecordRun(JsonlRunLedger(root / catalog.pipeline.paths.runs / "history.jsonl")),
         dry_run=dry_run,
@@ -213,19 +215,47 @@ def build_services(
         cadence=cadence,
         similarity=similarity,
         cost_budget=budget,
-        vision=(
-            MockVisionReviewer()
-            if dry_run or llm is None
-            else LlmVisionReviewer(llm)
-        ),
+        # A live run without an LLM key gets no vision reviewer, rather than a mock
+        # that always passes; quality then says plainly that the review was skipped.
+        vision=MockVisionReviewer() if dry_run else (LlmVisionReviewer(llm) if llm is not None else None),
+        llm=llm,
     )
 
 
+def _pack_providers(style, budget: CostBudget, root: Path, llm=None) -> dict:
+    """Providers for a style pack's stills, only when the style uses a pack.
+
+    With an LLM key, each still is checked against its line before it is used.
+    """
+
+    if not style.style_pack:
+        return {}
+    from faceless_pipeline.infrastructure.pack_visuals import (
+        PackPlaceholderProvider,
+        PackStillProvider,
+        StillReviewer,
+    )
+    from faceless_pipeline.stylepacks import load_style_pack
+
+    pack = load_style_pack(style.style_pack, root)
+    return {
+        "pack_still": PackStillProvider(pack, budget, reviewer=StillReviewer(llm) if llm is not None else None),
+        "pack_placeholder": PackPlaceholderProvider(pack),
+    }
+
+
 def secrets_ready_for_live(channel_id: str | None = None, root: Path | None = None) -> bool:
-    """Live posting needs an LLM key and YouTube OAuth. TTS and stock have free defaults."""
-    if not os.getenv("LLM_API_KEY", "").strip():
-        return False
+    """Live posting needs YouTube OAuth, and an LLM key (any of them) unless the script comes from a stored outline.
+
+    A reference-story channel builds its script from the outline in references/, so it
+    can run live without an LLM key (topic ranking and the vision review are then skipped
+    or mocked, and the quality report says so). TTS and stock have free defaults.
+    """
+    has_llm = llm_configured()
     if channel_id and root is not None:
-        channel = load_catalog(root).channel(channel_id)
+        catalog = load_catalog(root)
+        channel = catalog.channel(channel_id)
+        if not has_llm and catalog.niche(channel.niche_id).script.mode != "reference_story":
+            return False
         return resolve_youtube_secrets(channel.secrets).present()
-    return youtube_secrets_present()
+    return has_llm and youtube_secrets_present()

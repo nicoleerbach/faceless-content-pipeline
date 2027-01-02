@@ -134,7 +134,7 @@ class HiggsfieldCinematicProvider:
         estimate = 0.075 * seconds
         if self.budget and not self.budget.can_spend(estimate):
             return None
-        base = os.getenv("HIGGSFIELD_BASE_URL", "https://api.higgsfield.ai").rstrip("/")
+        base = (os.getenv("HIGGSFIELD_BASE_URL", "").strip() or "https://api.higgsfield.ai").rstrip("/")
         model = os.getenv("HIGGSFIELD_VIDEO_MODEL", "alibaba/wan-3.0/text-to-video")
         prompt = need.visual_prompt or f"{need.art_direction} {need.query}".strip()
         try:

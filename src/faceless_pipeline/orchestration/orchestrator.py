@@ -33,7 +33,12 @@ from faceless_pipeline.orchestration.handoff import (
     ScriptHandoff,
 )
 from faceless_pipeline.orchestration.retry import with_retries
-from faceless_pipeline.quality.domain.model import QualityReport, SourceCitation
+from faceless_pipeline.quality.domain.model import GateResult, QualityReport, SourceCitation
+from faceless_pipeline.quality.domain.render_evidence import (
+    FrameFillPolicy,
+    MotionReadabilityPolicy,
+    StyleReferencePolicy,
+)
 from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
 from faceless_pipeline.quality.domain.services import (
     CadencePolicy,
@@ -53,6 +58,7 @@ from faceless_pipeline.shared_kernel.errors import QualityGateFailed
 from faceless_pipeline.shared_kernel.identity import NicheId, RunId
 from faceless_pipeline.shared_kernel.media import Duration
 from faceless_pipeline.shared_kernel.palette import lock_palette
+from faceless_pipeline.stylepacks import load_style_pack
 
 logger = logging.getLogger(__name__)
 
@@ -254,7 +260,22 @@ class PipelineOrchestrator:
             handoff.errors.append(str(exc))
             store.write(handoff)
             raise
+        finally:
+            self._record_llm_usage(run_dir)
         return handoff
+
+    def _record_llm_usage(self, run_dir: Path) -> None:
+        """Say which LLM keys answered and which failed, so a fallback is visible after the run."""
+
+        llm = getattr(self.services, "llm", None)
+        if llm is None or not hasattr(llm, "usage_summary"):
+            return
+        summary = llm.usage_summary()
+        logger.info("LLM usage: %s", json.dumps(summary, sort_keys=True))
+        try:
+            (run_dir / "llm_usage.json").write_text(json.dumps(summary, indent=2, sort_keys=True), encoding="utf-8")
+        except OSError:
+            pass
 
     def _research(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
         brief_path = run_dir / "research" / "brief.json"
@@ -294,6 +315,12 @@ class PipelineOrchestrator:
         topic = topic_from_brief_payload(brief_payload)
         niche = self.catalog.niche(handoff.niche)
         prompt = self.catalog.prompt_path(niche.script.prompt).read_text(encoding="utf-8")
+        style = self.catalog.style(handoff.style)
+        layouts = list(style.layouts)
+        if style.style_pack:
+            style_pack = load_style_pack(style.style_pack, self.root)
+            prompt += style_pack.script_rules_block()
+            layouts = list(style_pack.recipes)
         scripts = self.services.write_scripts.execute(
             niche=niche,
             topic=topic,
@@ -303,7 +330,7 @@ class PipelineOrchestrator:
             prompt_template=prompt,
             destination_dir=run_dir / "script",
             art_direction=self._art_direction(handoff.style),
-            layouts=list(self.catalog.style(handoff.style).layouts),
+            layouts=layouts,
             motions=list(self.catalog.style(handoff.style).motions),
         )
         handoff.script = ScriptHandoff(
@@ -363,12 +390,14 @@ class PipelineOrchestrator:
         chain = list(style.visual_fallback_chain)
         policy = self.catalog.pipeline.cost_modes[handoff.cost_mode]
         if not policy.allow_ai_generation:
-            chain = [name for name in chain if name not in {"higgsfield", "grok_imagine"}]
+            chain = [name for name in chain if name not in {"higgsfield", "grok_imagine", "pack_still"}]
         if not style.higgsfield_upgrade:
             chain = [name for name in chain if name != "higgsfield"]
         if self.services.dry_run:
             chain = ["library"]
-            if style.visual_mode == "labeled_diagram":
+            if style.style_pack:
+                chain.append("pack_placeholder")
+            elif style.visual_mode == "labeled_diagram":
                 chain.append("diagram")
             elif style.visual_mode == "cinematic":
                 chain.append("cinematic_placeholder")
@@ -379,6 +408,10 @@ class PipelineOrchestrator:
                     chain.append("pixabay")
             chain.append("procedural")
         threshold = self.catalog.pipeline.library.reuse_threshold[handoff.cost_mode]
+        if style.style_pack and not self.services.dry_run:
+            # Style pack stills are made for each line at $0.01 and checked one by one,
+            # so a picture from an earlier look or another line is never reused.
+            threshold = 1.01
         pack = self.services.source_assets.execute(
             script=script_view_from_payload(script_payload),
             voice=voice,
@@ -430,6 +463,7 @@ class PipelineOrchestrator:
                 video_path=str(master.video_path),
                 thumbnail_path=str(master.thumbnail_path),
                 duration_sec=master.duration.seconds,
+                evidence_path=str(master.evidence_path or ""),
             )
         handoff.production = ProductionHandoff(cuts=cuts)
         handoff.status = "production_complete"
@@ -696,10 +730,49 @@ class PipelineOrchestrator:
             destination_dir=run_dir / "quality" / "frames",
         )
         scenes = list(pack.get("scenes") or [])
+        style = self.catalog.style(handoff.style)
+        pack_manifest: list[dict] = []
+        references: list[Path] = []
+        min_style = 0.0
+        if style.style_pack:
+            # Production owns the evidence; quality reads it through the handoff.
+            cut = handoff.production.cuts[handoff.platforms[0]]
+            evidence = _load_render_evidence(cut.evidence_path)
+            report.add(
+                MotionReadabilityPolicy().evaluate(
+                    scene_count=int(evidence.get("scene_count") or 0),
+                    checks=evidence.get("motion_checks") or [],
+                )
+            )
+            fill = FrameFillPolicy().evaluate(
+                scene_count=int(evidence.get("scene_count") or 0),
+                checks=evidence.get("motion_checks") or [],
+            )
+            if not fill.passed and handoff.review_mode and os.getenv("FACELESS_VISION_ADVISORY", "").strip() == "1":
+                # A person watches before anything goes public, so a gap is advice, not a block.
+                fill = GateResult(fill.name, True, f"Advice for review: {fill.detail}")
+            report.add(fill)
+            pack_manifest = list(evidence.get("scenes") or [])
+            stills = [Path(path) for path in evidence.get("stills") or [] if Path(path).exists()]
+            if stills:
+                frames = stills
+            references = [Path(path) for path in evidence.get("references") or [] if Path(path).exists()]
+            report.add(
+                StyleReferencePolicy().evaluate(
+                    declared=int(evidence.get("references_declared") or 0),
+                    available=len(references),
+                    dry_run=handoff.dry_run,
+                    human_review=handoff.review_mode,
+                )
+            )
+            if references:
+                min_style = float(evidence.get("vision_min_style") or 0.0)
         layout_frames = []
         for index, frame_path in enumerate(frames):
             scene = scenes[index] if index < len(scenes) else {}
-            if self.catalog.style(handoff.style).edit_template == "cinematic":
+            if pack_manifest:
+                measured = pack_manifest[min(index, len(pack_manifest) - 1)]
+            elif style.edit_template == "cinematic":
                 measured = measure_frame_layout(frame_path, scene)
             else:
                 measured = {
@@ -725,7 +798,15 @@ class PipelineOrchestrator:
                 min_contrast=quality.min_text_contrast,
             )
         )
-        if self.services.vision is None and not handoff.dry_run:
+        if self.services.vision is None and not handoff.dry_run and handoff.review_mode:
+            report.add(
+                GateResult(
+                    "vision_review",
+                    True,
+                    "Vision review skipped: no AI key for it in this run. Check the frames by eye before publishing.",
+                )
+            )
+        elif self.services.vision is None and not handoff.dry_run:
             report.add(
                 VisionReviewPolicy().evaluate(
                     reviews=[],
@@ -743,16 +824,37 @@ class PipelineOrchestrator:
                         image_path=frame_path,
                         beat_text=beat_text,
                         topic_title=report.topic_title,
+                        reference_path=references[index % len(references)] if references else None,
                     )
                 )
-            report.add(
-                VisionReviewPolicy().evaluate(
-                    reviews=reviews,
+            for index, review in enumerate(reviews):
+                logger.info(
+                    "Frame review %d/%d: subject %.2f, text %.2f, overall %.2f%s. %s",
+                    index + 1,
+                    len(reviews),
+                    float(review.get("subject_score") or 0),
+                    float(review.get("text_score") or 0),
+                    float(review.get("overall_score") or 0),
+                    f", style {float(review['style_score']):.2f}" if "style_score" in review else "",
+                    str(review.get("detail") or "")[:400],
+                )
+            gate = VisionReviewPolicy().evaluate(
+                reviews=reviews,
+                min_subject=quality.vision_min_subject,
+                min_text=quality.vision_min_text,
+                min_overall=quality.vision_min_overall,
+                min_style=min_style,
+            )
+            if not gate.passed and handoff.review_mode and os.getenv("FACELESS_VISION_ADVISORY", "").strip() == "1":
+                gate = _advisory_vision_gate(
+                    gate,
+                    reviews,
                     min_subject=quality.vision_min_subject,
                     min_text=quality.vision_min_text,
                     min_overall=quality.vision_min_overall,
+                    min_style=min_style,
                 )
-            )
+            report.add(gate)
         report_path = run_dir / "quality" / "report.json"
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(
@@ -765,6 +867,7 @@ class PipelineOrchestrator:
                     "sources": [asdict(source) for source in report.sources],
                     "results": [asdict(result) for result in report.results],
                     "contains_synthetic_media": needs,
+                    "numbers_to_check": _numbers_to_check(beats),
                 },
                 indent=2,
             )
@@ -1004,3 +1107,62 @@ def _voice_duration(path: Path) -> float:
         return float(result.stdout.strip())
     except ValueError:
         return 0.0
+
+
+def _load_render_evidence(path: str) -> dict:
+    """The render's own evidence, read through the production handoff. Missing means empty."""
+
+    if not path or not Path(path).is_file():
+        return {}
+    try:
+        payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    except ValueError:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _numbers_to_check(beats: list[dict]) -> list[dict]:
+    """Every on-screen number, so the reviewer can confirm it before approving."""
+
+    found = []
+    for beat in beats:
+        text = str(beat.get("text") or "")
+        if any(char.isdigit() for char in text):
+            found.append(
+                {"line": text, "claim": str(beat.get("claim") or ""), "sources": list(beat.get("source_ids") or [])}
+            )
+    return found
+
+
+def _advisory_vision_gate(
+    gate: GateResult,
+    reviews: list[dict],
+    *,
+    min_subject: float,
+    min_text: float,
+    min_overall: float,
+    min_style: float,
+) -> GateResult:
+    """In review mode a person watches before anything goes public, so weak frames are advice, not a block."""
+
+    low = []
+    for index, review in enumerate(reviews, start=1):
+        scores_low = (
+            float(review.get("subject_score") or 0) < min_subject
+            or float(review.get("text_score") or 0) < min_text
+            or float(review.get("overall_score") or 0) < min_overall
+            or (min_style > 0 and "style_score" in review and float(review.get("style_score") or 0) < min_style)
+            or review.get("photoreal_subject") is False
+            or review.get("text_readable") is False
+        )
+        if scores_low:
+            low.append(index)
+    frames = ", ".join(str(index) for index in low) or "none"
+    return GateResult(
+        "vision_review",
+        True,
+        f"Advice for your review, not a block: frames {frames} of {len(reviews)} scored under the bar. "
+        f"First note: {gate.detail}",
+        score=gate.score,
+    )
+

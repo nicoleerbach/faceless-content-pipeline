@@ -70,6 +70,11 @@ jobs:
       LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
       LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
       LLM_MODEL: ${{ secrets.LLM_MODEL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ANTHROPIC_MODEL: ${{ secrets.ANTHROPIC_MODEL }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+      LLM_PROVIDER_ORDER: ${{ secrets.LLM_PROVIDER_ORDER }}
       ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
       PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
@@ -89,6 +94,10 @@ jobs:
       YOUTUBE_CURIOUS_DESK_CLIENT_SECRET: ${{ secrets.YOUTUBE_CURIOUS_DESK_CLIENT_SECRET }}
       YOUTUBE_CURIOUS_DESK_REFRESH_TOKEN: ${{ secrets.YOUTUBE_CURIOUS_DESK_REFRESH_TOKEN }}
       YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
       REVIEW_AGE_RECIPIENT: ${{ secrets.REVIEW_AGE_RECIPIENT || vars.REVIEW_AGE_RECIPIENT }}
     steps:
       - name: Check out repository
@@ -107,7 +116,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Restore B-roll library and run history
+      - name: Restore private media
+        # Music, reference frames and the b-roll library live in private storage
+        # (Cloudflare R2), not in this public repo or its build cache.
+        run: python scripts/private_media.py pull
+
+      - name: Restore run history and b-roll library
+        # The b-roll library stays in the cache until private media storage is set up (issue #32).
         uses: actions/cache@v4
         with:
           path: |
@@ -129,6 +144,10 @@ jobs:
             --count "${{ github.event.inputs.count || '1' }}" \
             ${{ github.event.inputs.dry_run == 'true' && '--dry-run' || '' }} \
             ${{ github.event.inputs.review_mode == 'true' && '--review-mode' || '' }}
+
+      - name: Save private media
+        if: always()
+        run: python scripts/private_media.py push
 
       - name: Upload encrypted review packet
         if: always()

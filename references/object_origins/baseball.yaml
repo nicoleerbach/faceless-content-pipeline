@@ -4,6 +4,12 @@ source_url: https://www.youtube.com/watch?v=rFT3PNQqgZE
 note: >
   Beat outline in our own words. The source video is used only for story order
   and facts. Do not store or paste the source narration here.
+publish:
+  title: How a baseball is made
+  description: >-
+    From a cork pill to 108 hand-sewn stitches: how one pro baseball gets made,
+    step by step.
+  hashtags: [ForgedStory, baseball, howitsmade]
 beats:
   - id: standards
     order: 1
@@ -15,8 +21,14 @@ beats:
       - league standards
       - circumference
       - weight
+      - "same size"
+      - "same weight"
+      - "since"
     lines:
-      - Since 1872, league standards lock weight and circumference.
+      - text: "Same size. Same weight. Since 1872"
+        impact_word: "1872"
+        layout: stamp
+        visual_query: "a brand new white baseball with red stitches, seams facing the camera"
   - id: pill
     order: 2
     summary: >
@@ -29,7 +41,10 @@ beats:
       - rubber
       - golf ball
     lines:
-      - Cork and rubber form a 10.5 centimeter pill.
+      - text: "It starts as a pill"
+        impact_word: "pill"
+        layout: layers
+        visual_query: "a plain round cork ball inside a thin black rubber shell, cut in half to show the cork, no leather cover, no stitches"
   - id: adhesive
     order: 3
     summary: >
@@ -41,7 +56,10 @@ beats:
       - sticky
       - hundreds
     lines:
-      - Hundreds of pills get a sticky latex coat.
+      - text: "Hundreds get a sticky latex bath"
+        impact_word: "sticky"
+        layout: rain_pile
+        visual_query: "a single small smooth glossy black rubber ball, no stitches, no seams, no leather cover"
   - id: first_wind
     order: 4
     summary: A machine spins each pill and winds the first layer of 4-ply wool yarn.
@@ -49,15 +67,17 @@ beats:
       - "4-ply"
       - wool
     lines:
-      - The first wool layer is 4-ply.
+      - text: "Then comes the wool, four layers"
+        impact_word: "wool"
+        layout: hero_drop
+        visual_query: "a perfectly round ball being wound with gray wool yarn, no leather cover, no stitches"
   - id: second_wind
     order: 5
     summary: A second wool layer uses 3-ply yarn and thickens the ball a little more.
     facts:
       - "3-ply"
       - wool
-    lines:
-      - The next wool layer is 3-ply.
+    lines: []  # kept for order and facts; not on screen
   - id: third_wind
     order: 6
     summary: >
@@ -66,8 +86,7 @@ beats:
     facts:
       - "3-ply"
       - resilience
-    lines:
-      - A lighter 3-ply layer adds resilience.
+    lines: []  # kept for order and facts; not on screen
   - id: finish_wind
     order: 7
     summary: >
@@ -78,8 +97,7 @@ beats:
       - poly-wool
       - center
       - "22.5"
-    lines:
-      - Poly-wool finishes a center near 22.5 centimeters.
+    lines: []  # kept for order and facts; not on screen
   - id: glue_dry
     order: 8
     summary: >
@@ -91,7 +109,10 @@ beats:
       - adhesive
       - sticky
     lines:
-      - Centers dry 48 hours and stay sticky.
+      - text: "Then it dries for 48 hours"
+        impact_word: "48"
+        layout: tick_ring
+        visual_query: "a perfectly round ball of tightly wound gray wool yarn, no leather cover, no stitches"
   - id: covers
     order: 9
     summary: >
@@ -105,7 +126,10 @@ beats:
       - lot number
       - wet towels
     lines:
-      - Wet towels ready figure-eight leather covers.
+      - text: "Two leather figure eights"
+        impact_word: "figure eights"
+        layout: hero_drop
+        visual_query: "two flat figure-eight shaped pieces of white cowhide leather with stitch holes along the edges, lying flat"
   - id: stitch
     order: 10
     summary: >
@@ -121,9 +145,21 @@ beats:
       - "10000"
       - wax
       - two needles
+      - "10,000"
+      - "by hand"
     lines:
-      - Waxed thread and two needles close 108 stitches.
-      - 350 sewers finish 8000 to 10000 balls daily.
+      - text: "Two needles, by hand, 108 stitches"
+        impact_word: "108"
+        layout: accent_disc
+        visual_query: "close-up of two hands hand-sewing a baseball with two needles and waxed red thread, the seam half closed"
+      - text: "350 sewers"
+        impact_word: "350"
+        layout: count_up
+        visual_query: "waist-up portrait of a fictional baseball factory sewer in a work apron holding a finished baseball near the chest"
+      - text: "Up to 10,000 balls a day"
+        impact_word: "10,000"
+        layout: tile_grid
+        visual_query: "a finished white baseball with red stitches, slightly turned"
   - id: finish_stitch
     order: 11
     summary: >
@@ -132,8 +168,7 @@ beats:
     facts:
       - last stitch
       - V shape
-    lines:
-      - The closing stitch is shaped into a V.
+    lines: []  # kept for order and facts; not on screen
   - id: seam_press
     order: 12
     summary: >
@@ -143,8 +178,7 @@ beats:
       - seams
       - grip
       - pitching
-    lines:
-      - A press smooths seams and makes grip harder.
+    lines: []  # kept for order and facts; not on screen
   - id: stamp_week
     order: 13
     summary: >
@@ -155,6 +189,20 @@ beats:
       - three-headed
       - week
       - signature
+      - "pressed smooth"
+      - "stamped official"
+      - "raw material"
+      - "in your hand"
     lines:
-      - A three-headed stamp adds the logo and commissioner's signature.
-      - With drying cycles, each ball takes a week to make.
+      - text: "Pressed smooth, stamped official"
+        impact_word: "official"
+        layout: hero_drop
+        visual_query: "a finished white baseball with red stitches, seams facing the camera"
+      - text: "One ball takes a week"
+        impact_word: "week"
+        layout: day_row
+        visual_query: "a finished white baseball with red stitches"
+      - text: "From raw material to the object in your hand"
+        impact_word: "hand"
+        layout: hand_reveal
+        visual_query: "a single hand raised from the bottom of the frame holding a baseball in a two-seam fastball grip"

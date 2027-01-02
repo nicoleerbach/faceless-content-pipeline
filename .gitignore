@@ -27,6 +27,31 @@ venv/
 htmlcov/
 .tox/
 
+# Generated and reference media never goes in this public repo.
+# It lives in private storage; see docs/private-media.md.
+private/
+library/music/packs/*/tracks/*
+!library/music/packs/*/tracks/.gitkeep
+style_packs/*/reference/*
+!style_packs/*/reference/README.md
+*.mp3
+*.wav
+*.m4a
+*.aac
+*.ogg
+*.flac
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.webp
+*.gif
+*.jpg
+*.jpeg
+*.png
+!docs/**/*.png
+!docs/**/*.jpg
+
 # Pipeline outputs (heavy media and per-run artifacts)
 runs/*
 !runs/.gitkeep

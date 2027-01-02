@@ -25,6 +25,12 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     assert Path(document.evaluation.markdown_path).exists()
     video = Path(document.production.cuts["youtube_shorts"].video_path)
     assert (video.parents[1] / "review" / "contact_sheet.jpg").exists()
+    pack_report = json.loads((video.parent / "ffmpeg_work" / "pack_report.json").read_text(encoding="utf-8"))
+    assert pack_report["pack"] == "how_its_made"
+    assert pack_report["layout_ok"] and pack_report["mid_motion_ok"]
+    # The real track is private; a public checkout uses the stand-in groove.
+    assert pack_report["music"]["track_id"] == "documentary_groove_120_a" or pack_report["music"]["placeholder"]
+    assert (video.parent / "ffmpeg_work" / "stills" / "contact_sheet.jpg").exists()
     probe = subprocess.run(
         [
             "ffprobe",
@@ -60,7 +66,8 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     orders = [beat["reference_order"] for beat in script["beats"]]
     assert orders == sorted(orders)
     spoken = " ".join(beat["text"] for beat in script["beats"])
-    for fact in ("1872", "10.5", "22.5", "48", "108", "350", "8000", "10000", "week"):
+    # The outline's 12 on-screen lines; facts left off screen stay in the outline.
+    for fact in ("1872", "pill", "48", "108", "350", "10,000", "week"):
         assert fact in spoken
     assert script["beats"][0]["background"] in {"accent", "black", "white"}
     assert script["beats"][0]["impact_word"]
@@ -71,7 +78,8 @@ def test_cinematic_dry_run_renders_placeholder_story(repo_root, tmp_path, monkey
     assert selected["materials"]
     assert selected["process_steps"]
     pack = json.loads(Path(document.assets.pack_path).read_text(encoding="utf-8"))
-    assert any(clip["source"] == "cinematic_placeholder" for clip in pack["clips"])
+    assert any(clip["source"] == "pack_placeholder" for clip in pack["clips"])
+    assert all(scene["hero_path"].endswith(".cutout.png") for scene in pack["scenes"])
     assert document.palette["accent_name"] == "baseball"
     assert pack["palette"]["accent"] == "#C8102E"
     layouts = [scene["layout"] for scene in pack["scenes"]]
@@ -84,7 +92,7 @@ def _copy_runtime_tree(source: Path, destination: Path) -> None:
     import shutil
 
     destination.mkdir(parents=True)
-    for name in ("configs", "prompts", "library", "assets", "references"):
+    for name in ("configs", "prompts", "library", "assets", "references", "style_packs"):
         shutil.copytree(source / name, destination / name)
     (destination / "runs").mkdir()
     (destination / "docs").mkdir()

@@ -8,16 +8,27 @@ from faceless_pipeline.infrastructure.kinetic_captions import load_alignment, pa
 from faceless_pipeline.infrastructure.motion_graphics import render_motion_picture
 from faceless_pipeline.infrastructure.sfx import SfxLibrary, mix_sfx
 from faceless_pipeline.production.domain.model import MasterCut, Timeline
+from faceless_pipeline.shared_kernel.errors import InvariantViolation
 from faceless_pipeline.shared_kernel.media import Duration, FrameSize
 from faceless_pipeline.shared_kernel.palette import PaletteLock
 
 
 class FfmpegVideoAssembler:
+    def __init__(self, project_root: Path | None = None) -> None:
+        # Style packs resolve from the configured project root, never the working directory.
+        self.project_root = project_root
+
     def render(self, timeline: Timeline, destination: Path, thumbnail: Path) -> MasterCut:
         timeline.ensure_ready()
         work = destination.parent / "ffmpeg_work"
         work.mkdir(parents=True, exist_ok=True)
         cinematic = timeline.edit_template == "cinematic"
+        if timeline.style_pack and timeline.scenes:
+            from faceless_pipeline.infrastructure.pack_assembler import render_pack_cut
+
+            if self.project_root is None:
+                raise InvariantViolation("Style pack renders need the project root")
+            return render_pack_cut(timeline, destination, thumbnail, work, root=self.project_root)
         if cinematic and timeline.scenes:
             return _render_motion_cut(timeline, destination, thumbnail, work)
         normalized: list[Path] = []

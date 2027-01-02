@@ -1,0 +1,33 @@
+name: Private media check
+
+# Writes one tiny test file to the private media bucket, lists it and deletes
+# it, to prove the storage key works. Costs nothing. Run it by hand from the
+# Actions tab after changing the key (or the bucket)
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install PyYAML
+      - name: Check the bucket
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: |
+          python scripts/private_media.py check
+          python scripts/private_media.py pull
+          echo "Pack tracks restored: $(find library/music/packs -name '*.mp3' | wc -l)"
+          echo "Reference frames restored: $(find style_packs/how_its_made/reference -name '*.jpg' | wc -l)"

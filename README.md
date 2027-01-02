@@ -16,6 +16,9 @@ the next niche or platform usually means copy-paste. This project treats those
 jobs as staged modules with a shared contract, so the same codebase can run
 daily without a human approval step.
 
+
+> **Generated media stays private.** This repo is public as a portfolio; music, reference frames, generated stills and clips, and renders never get committed or uploaded as public artifacts. See [docs/private-media.md](docs/private-media.md).
+
 ## Architecture
 
 ```mermaid
@@ -47,8 +50,8 @@ Each stage:
 3. Updates the handoff with paths and metadata
 
 See [docs/architecture.md](docs/architecture.md) for bounded contexts, the
-context map, and layering. Forged Story motion-graphics rules live in
-[docs/style-guide.md](docs/style-guide.md).
+context map, and layering. Forged Story's look is the `how_its_made` style pack; how packs work and how
+to add a new look is in [style_packs/README.md](style_packs/README.md).
 
 ## Design decisions
 
@@ -177,7 +180,7 @@ See [docs/secrets.md](docs/secrets.md) and [docs/adding-a-channel.md](docs/addin
 
 Live YouTube posting needs:
 
-- `LLM_API_KEY` (and optionally `LLM_BASE_URL`, `LLM_MODEL`)
+- `LLM_API_KEY` (and optionally `LLM_BASE_URL`, `LLM_MODEL`), with `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` as backups when an account runs out of credit (see `docs/secrets.md`)
 - `YOUTUBE_CLIENT_ID`
 - `YOUTUBE_CLIENT_SECRET`
 - `YOUTUBE_REFRESH_TOKEN`
@@ -186,6 +189,7 @@ Optional:
 
 - `PEXELS_API_KEY`, `PIXABAY_API_KEY` for free stock
 - `ELEVENLABS_API_KEY` only for an ElevenLabs voice
+- `HIGGSFIELD_KEY_ID` and `HIGGSFIELD_KEY_SECRET` for style pack stills (Forged Story), about $0.01 each
 - `XAI_API_KEY` for primary Grok Imagine cinematic visuals and dramatic xAI TTS
 - `HIGGSFIELD_API_KEY` only if `higgsfield_upgrade` is enabled on the cinematic style
 - `YOUTUBE_API_KEY` for richer research

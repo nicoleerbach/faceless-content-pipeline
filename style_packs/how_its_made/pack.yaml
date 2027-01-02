@@ -1,0 +1,144 @@
+# "How it's made" style pack, the first Forged Story look.
+# Modeled on the 30-second baseball Short made in Higgsfield on 2027-01-01:
+# light setup type with one big italic hero word, black-and-white photo
+# cutouts with one pop of red, cream paper, a stitch progress bar, and every
+# cut on the beat of a 120 BPM track.
+schema_version: "1.0"
+id: how_its_made
+display_name: How it's made
+frame:
+  fps: 30
+
+narration: false   # the look is music-led; set true to mix the narrator under the music
+
+timing:
+  bpm_fallback: 120
+  target_sec: 30
+  min_beats_per_scene: 4
+  max_beats_per_scene: 6
+  tail_sec: 1.2
+  scenes:
+    min: 10
+    max: 12
+
+palette:
+  paper: '#F1E7D6'    # leather cream
+  ink: '#1B1E1A'
+  accent: '#C8102E'   # stitch red
+  second: '#10301F'   # outfield green
+  background_pattern: [paper, paper, accent, paper, paper, paper, paper, paper, paper, paper, second, paper]
+  topics:
+    # accent: the text colour on paper (must clear 3.0 contrast on the cream).
+    # core: the product's own colour. Pictures keep it, and fields, discs and rings use it.
+    baseball: {accent: '#C8102E', core: '#C8102E', core_name: red, second: '#10301F', accent_detail: the red stitches}
+    pencil: {accent: '#B45309', core: '#F2B705', core_name: yellow, second: '#1F2A44', accent_detail: the yellow paint on the pencil}
+    guitar: {accent: '#8A6420', core: '#C9A227', core_name: brass gold, second: '#2A1B12', accent_detail: the brass strings}
+    soda: {accent: '#1D4E89', core: '#1D4E89', core_name: blue, second: '#7A1F1F', accent_detail: the printed can}
+    apple: {accent: '#C41E3A', core: '#C41E3A', core_name: red, second: '#264D2A', accent_detail: the red skin}
+
+texture:
+  grain: 0.035
+
+type:
+  setup: {file: Inter-VF.ttf, variation: "wght=300,opsz=32", size: 84, min_size: 62, line_gap: 1.08}
+  hero: {file: PlayfairDisplay-Italic-VF.ttf, variation: Black Italic, size: 310, min_size: 150}
+  text_top: 232
+  text_bottom: 660
+  side_margin: 72
+  max_setup_words_per_line: 6
+
+chrome:
+  header: "How {a_object} is made"
+  counter: true
+  file: Inter-Medium.ttf
+  size: 34
+  header_y: 124
+  progress: {kind: chevrons, count: 34, y: 170, size: 30}
+
+recipes: [hero_drop, rain_pile, tick_ring, accent_disc, tile_grid, count_up, day_row, stamp, layers, hand_reveal]
+recipe_hints:
+  hero_drop: the object drops into place. Use for an opening or a plain statement.
+  rain_pile: many copies rain down and pile up. Use for batches and "hundreds of".
+  tick_ring: a dial of ticks fills around the object. Use for waiting and hours.
+  accent_disc: hands or a worker rise over a red disc ringed with stitches. Use for handwork.
+  tile_grid: rows of the object fill the frame. Use for big counts per day or year.
+  count_up: the hero number counts up. Use when the hero word is a number.
+  day_row: day circles with the object rolling across, seven for a week or one per day for two to six days. Use for days and weeks.
+  stamp: a round stamp slams on the object. Use for approvals, marks and standards.
+  layers: rings grow around the object one per beat. Use for layers and wrapping.
+  hand_reveal: a photo rises from the bottom edge. Use for people, hands and the finished object in a hand.
+
+images:
+  # {subject} is the beat's visual_query, a scene with hands, a tool or the finished object.
+  # {accent_detail}, {core_name} and {product} come from the topic palette; {framing} depends on the scene recipe.
+  prompt: >-
+    Match the photo style of the reference image exactly: dramatic high-contrast black and white editorial
+    studio photography, subtle film grain, magazine collage cutout, weathered realistic hands in dark
+    work-shirt sleeves. Use the reference for its style only, not its content: no red disc and no baseball
+    unless the subject names one. New subject: {subject}. Everything is black and white. Only what is
+    {core_name} at this step stays vivid {core_name}, such as {accent_detail} once it exists; if nothing at
+    this step is {core_name}, the whole picture is black and white. Show only what the subject names: never
+    add a finished {product} to an earlier step. When the step happens in a factory machine, show that machine
+    doing the work, not hand tools. At most two hands, anatomically correct. {framing}
+    Show each part exactly as it is at that step: a part made before the final stage has none of the finished
+    object's features. Isolated on a flat, evenly lit, solid chroma-key green background (#00B140). No shadow,
+    no text, no logo.
+  # Tall pictures fill the tall space under the headline (issue #35).
+  aspect_ratio: "3:4"
+  treatment: grayscale_keep_accent
+  # Higgsfield API, Muse Image 2.0: $0.01 per image from the API's prepaid balance.
+  model: meta/muse-image-2.0/text-to-image
+  resolution: 1k
+  cost_usd: 0.01
+  # A frame of the loved baseball video (hands sewing, 108 stitches), cropped to the picture.
+  # Sent with every still through Muse's edit endpoint so the photos copy its style.
+  style_reference:
+    file: reference/03-108-stitches-accent-disc.jpg
+    crop: [0.0, 0.34, 1.0, 1.0]
+    model: meta/muse-image-2.0/edit
+  # Each still is checked by the LLM against its line and core colour; a weak one is made once more.
+  review:
+    min_score: 0.7
+    max_remakes: 1
+
+sfx:
+  hero_pop: click
+  land: thud
+  cut: ""
+  volume: 0.32
+
+music:
+  library: library/music/packs/how_its_made/index.json
+
+references:
+  - reference/01-sticky-latex-rain.jpg
+  - reference/02-dries-48-hours-tick-ring.jpg
+  - reference/03-108-stitches-accent-disc.jpg
+  - reference/04-10000-a-day-tile-grid.jpg
+  - reference/05-takes-a-week-day-row.jpg
+
+vision:
+  min_style: 0.6
+
+script_rules: |
+  - Write 10 to 12 beats. Each beat is one on-screen line of 2 to 9 words that reads in about two seconds.
+  - Each beat has exactly one impact_word, copied exactly from the line. Prefer the number or the most vivid word.
+    Good: "Then it dries for 48 hours" with impact_word "48". "Hundreds get a sticky latex bath" with impact_word "sticky".
+  - Lines are for reading, not narration: short, concrete, no filler words like "incredibly" or "basically".
+  - visual_query is one photo scene that shows the step happening, so a viewer knows it at a glance: hands,
+    a tool or the finished object doing the step, for example "two hands hand-sewing a baseball with two
+    needles and red thread", "two hands stir thick dark graphite paste with a wooden paddle in a steel tub" or
+    "a hand dips a hexagonal wooden pencil into a can of yellow paint". Never a part alone (a lump, a rod, a
+    plank), never text or logos, never more than one idea, at most two hands.
+  - Name the product's core colour where the object has it at that step ("yellow paint", "red thread").
+  - For a part made before the last step, visual_query says what it does not have yet, for example
+    "a plain round cork sphere, no leather cover, no stitches".
+  - When the scene shows hands or arms, use layout hand_reveal or accent_disc, which hold the picture at the
+    bottom edge.
+  - Put a number in counter_value when the impact word is a number, otherwise null.
+  - Pick layout from the scene recipes below, matched to what the line means. Never use the same recipe twice in a row.
+  - hero_object is the finished object's name, the same on every beat (for example "pencil"), even when the
+    picture shows a part of it.
+  - Use rain_pile and tile_grid only for compact objects that still read when small, such as a ball or a can.
+    Never use them for long thin parts such as sticks, slats, rods or pencils.
+  - Every number must come from the sources or reference outline. Do not round or change numbers.

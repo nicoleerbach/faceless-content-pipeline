@@ -11,7 +11,12 @@ class ReferenceBeat:
     order: int
     summary: str
     facts: tuple[str, ...] = ()
-    lines: tuple[str, ...] = ()
+    # Each on-screen line is text, or a mapping with "text" plus optional
+    # "impact_word", "layout" and "visual_query".
+    lines: tuple[str | dict[str, str], ...] = ()
+    # False when the outline lists "lines: []": the beat keeps its order and
+    # facts but isn't shown.
+    shown: bool = True
 
     def __post_init__(self) -> None:
         if not self.beat_id.strip():
@@ -30,6 +35,7 @@ class ReferenceStory:
     title: str
     source_url: str
     beats: tuple[ReferenceBeat, ...]
+    publish: dict[str, object] | None = None
 
     def __post_init__(self) -> None:
         if not self.topic_id.strip() or not self.source_url.strip():
@@ -48,21 +54,26 @@ class ReferenceStory:
         return " ".join(parts)
 
     def as_dict(self) -> dict:
-        return {
+        beats = []
+        for beat in self.beats:
+            item = {
+                "id": beat.beat_id,
+                "order": beat.order,
+                "summary": beat.summary,
+                "facts": list(beat.facts),
+            }
+            if beat.lines or not beat.shown:
+                item["lines"] = [dict(line) if isinstance(line, dict) else line for line in beat.lines]
+            beats.append(item)
+        payload = {
             "topic_id": self.topic_id,
             "title": self.title,
             "source_url": self.source_url,
-            "beats": [
-                {
-                    "id": beat.beat_id,
-                    "order": beat.order,
-                    "summary": beat.summary,
-                    "facts": list(beat.facts),
-                    "lines": list(beat.lines),
-                }
-                for beat in self.beats
-            ],
+            "beats": beats,
         }
+        if self.publish:
+            payload["publish"] = dict(self.publish)
+        return payload
 
 
 def reference_story_from_payload(payload: dict) -> ReferenceStory:
@@ -72,13 +83,22 @@ def reference_story_from_payload(payload: dict) -> ReferenceStory:
             order=int(item["order"]),
             summary=str(item["summary"]).strip(),
             facts=tuple(str(fact) for fact in item.get("facts") or []),
-            lines=tuple(str(line) for line in item.get("lines") or []),
+            lines=tuple(_line(line) for line in item.get("lines") or []),
+            shown=not ("lines" in item and not item.get("lines")),
         )
         for item in payload.get("beats") or []
     )
+    publish = payload.get("publish")
     return ReferenceStory(
         topic_id=str(payload["topic_id"]),
         title=str(payload.get("title") or payload["topic_id"]),
         source_url=str(payload["source_url"]),
         beats=beats,
+        publish=dict(publish) if isinstance(publish, dict) else None,
     )
+
+
+def _line(item: object) -> str | dict[str, str]:
+    if isinstance(item, dict):
+        return {str(key): str(value) for key, value in item.items() if value is not None}
+    return str(item)

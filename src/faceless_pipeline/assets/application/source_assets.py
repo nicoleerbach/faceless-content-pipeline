@@ -5,7 +5,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from faceless_pipeline.assets.application.acl import AssetScriptView
-from faceless_pipeline.assets.domain.model import AssetPack, CaptionCue, VisualNeed
+from faceless_pipeline.assets.domain.model import STAND_IN_SOURCES, AssetPack, CaptionCue, VisualNeed
 from faceless_pipeline.assets.domain.ports import (
     BrollLibraryRepository,
     MusicCatalog,
@@ -72,6 +72,8 @@ class SourceAssets:
         title_card_windows = _title_card_windows(script.beats, voiceover.duration.seconds)
 
         library = self.library_repo.load()
+        # Drop stand-ins an older dry run may have stored, so they are never reused.
+        library.clips = [clip for clip in library.clips if clip.source not in STAND_IN_SOURCES]
         frame = FrameSize(spec.width, spec.height)
         queries = script.visual_queries or ["abstract background"]
         per_clip = Duration(max(style.pacing.clip_min_sec, voiceover.duration.seconds / max(len(queries), 1)))
@@ -95,6 +97,11 @@ class SourceAssets:
                 visual_prompt=str(beat.get("visual_prompt") or query),
                 shot_kind=shot_kind,
                 art_direction=art_direction,
+                layout=str(beat.get("layout") or ""),
+                topic=" ".join(
+                    [getattr(script, "title", "") or ""]
+                    + [str(item.get("hero_object") or "") for item in beats if isinstance(item, dict)]
+                ).strip(),
             )
             reused = self.matcher.choose(
                 library,
@@ -122,8 +129,11 @@ class SourceAssets:
                     }
                     | used,
                 )
-                stored = self.library_repo.ingest_file(clip.path, clip)
-                library.ingest(stored)
+                if clip.source in STAND_IN_SOURCES:
+                    stored = clip  # used for this run only, never stored for reuse
+                else:
+                    stored = self.library_repo.ingest_file(clip.path, clip)
+                    library.ingest(stored)
                 pack.generated_clip_ids.append(stored.clip_id)
                 clip = stored
             else:
@@ -138,6 +148,8 @@ class SourceAssets:
                 "ken_burns",
                 "higgsfield",
                 "grok_imagine",
+                "pack_still",
+                "pack_placeholder",
             }
             if clip.clip_id in pack.generated_clip_ids and clip.source in generated:
                 score = max(score, min_line_match)
@@ -219,6 +231,8 @@ class SourceAssets:
                     duration=need.duration,
                     tags=need.tags,
                     overlay_text=need.overlay_text,
+                    layout=need.layout,
+                    topic=need.topic,
                 )
                 clip = provider.acquire(variant, clips_dir, frame)
             if clip is not None and clip.clip_id not in blocked_ids:
@@ -252,6 +266,9 @@ def _scenes_from_beats(beats: list[dict], clips: list) -> list[dict]:
             hero = Path(clip.path).with_name(f"hero_{digest}.png")
             context = Path(clip.path).with_name(f"context_{digest}.png")
             hero_path = str(hero) if hero.exists() else ""
+            cutout = Path(clip.path).with_suffix(".cutout.png")
+            if cutout.exists():
+                hero_path = str(cutout)
             context_path = str(context) if context.exists() else ""
         scenes.append(
             {

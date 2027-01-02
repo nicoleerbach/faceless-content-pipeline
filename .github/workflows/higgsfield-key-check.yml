@@ -1,0 +1,33 @@
+name: Higgsfield key check
+
+# Makes one style pack still (about $0.01 from the Higgsfield API balance) to
+# prove the key works. Nothing is uploaded: the still stays on the runner.
+# Run it by hand from the Actions tab after changing the key.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e . --no-deps
+      - name: Make one test still
+        env:
+          HIGGSFIELD_KEY_ID: ${{ secrets.HIGGSFIELD_KEY_ID }}
+          HIGGSFIELD_KEY_SECRET: ${{ secrets.HIGGSFIELD_KEY_SECRET }}
+          HIGGSFIELD_API_KEY: ${{ secrets.HIGGSFIELD_API_KEY }}
+          HIGGSFIELD_BASE_URL: ${{ secrets.HIGGSFIELD_BASE_URL }}
+        run: python scripts/check_higgsfield_key.py higgsfield-check

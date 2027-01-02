@@ -105,6 +105,10 @@ def _pick_layout(beat: ScriptBeat, index: int, previous_layout: str, layouts: tu
     preferred = []
     if beat.layout in layouts:
         preferred.append(beat.layout)
+    else:
+        meant = suggest_layout(beat.text, layouts, previous_layout)
+        if meant:
+            preferred.append(meant)
     preferred.extend(layout for layout in ROLE_LAYOUTS.get(beat.role, layouts) if layout in layouts)
     preferred.extend(layouts)
     for layout in preferred:
@@ -140,3 +144,30 @@ def _chunks(words: list[str]) -> list[str]:
     for index in range(0, len(words), 3):
         chunks.append(" ".join(words[index : index + 3]))
     return chunks
+
+
+# Style pack scene recipes matched to what a line says, used when the script
+# did not pick a valid one. Only recipes present in the style's layout list
+# are ever returned.
+MEANING_LAYOUTS = (
+    (("hundreds", "thousands", "millions", "a day", "every year", "per day", "a year"), "tile_grid"),
+    (("day", "days", "week", "weeks", "month"), "day_row"),
+    (("hour", "hours", "minute", "minutes", "dries", "dry", "wait"), "tick_ring"),
+    (("layer", "layers", "wound", "wind", "winds", "wrapped", "wool", "yarn"), "layers"),
+    (("stamp", "stamped", "official", "approved", "certified", "standard", "standards"), "stamp"),
+    (("hand", "hands", "needle", "needles", "sewn", "sew", "stitch", "stitches", "sewers"), "accent_disc"),
+    (("bath", "poured", "dumped", "batch", "drum"), "rain_pile"),
+)
+
+
+def suggest_layout(text: str, layouts: tuple[str, ...], previous: str = "") -> str:
+    import re
+
+    lowered = text.lower()
+    for words, layout in MEANING_LAYOUTS:
+        if layout in layouts and layout != previous:
+            if any(re.search(rf"\b{re.escape(word)}\b", lowered) for word in words):
+                return layout
+    if any(char.isdigit() for char in text) and "count_up" in layouts and previous != "count_up":
+        return "count_up"
+    return ""

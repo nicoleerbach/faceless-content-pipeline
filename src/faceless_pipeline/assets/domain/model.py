@@ -16,6 +16,10 @@ class VisualNeed:
     visual_prompt: str = ""
     shot_kind: str = "object"
     art_direction: str = ""
+    # The scene recipe the picture goes into, and words naming the video's object,
+    # so a style pack can frame the picture and pick the topic's colours.
+    layout: str = ""
+    topic: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +43,11 @@ class BrollClip:
             return 0.0
         overlap = len(haystack & needles)
         return overlap / len(needles)
+
+
+# Stand-ins drawn for dry runs. They mark where a real picture goes, so they are
+# never stored in the library or reused: a live run must not pick one up.
+STAND_IN_SOURCES = frozenset({"procedural", "cinematic_placeholder", "pack_placeholder"})
 
 
 @dataclass

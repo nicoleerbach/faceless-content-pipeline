@@ -6,8 +6,8 @@ SAFE_TOP = 190
 SAFE_BOTTOM = 420
 SAFE_SIDE = 64
 
-PLACEHOLDER_SOURCES = {"cinematic_placeholder", "procedural", "diagram"}
-PHOTOREAL_SOURCES = {"grok_imagine", "higgsfield", "ken_burns", "pexels", "pixabay", "library"}
+PLACEHOLDER_SOURCES = {"cinematic_placeholder", "procedural", "diagram", "pack_placeholder"}
+PHOTOREAL_SOURCES = {"grok_imagine", "higgsfield", "ken_burns", "pexels", "pixabay", "library", "pack_still"}
 
 
 class TextLayoutPolicy:
@@ -84,10 +84,18 @@ class VisionReviewPolicy:
         min_subject: float,
         min_text: float,
         min_overall: float,
+        min_style: float = 0.0,
     ) -> GateResult:
         if not reviews:
             return GateResult("vision_review", False, "Vision review returned no frame scores.")
         for review in reviews:
+            if min_style > 0 and "style_score" in review and float(review.get("style_score") or 0) < min_style:
+                return GateResult(
+                    "vision_review",
+                    False,
+                    str(review.get("detail") or "A frame does not match the style pack's reference look."),
+                    score=float(review.get("style_score") or 0),
+                )
             subject = float(review.get("subject_score") or 0)
             text = float(review.get("text_score") or 0)
             overall = float(review.get("overall_score") or 0)

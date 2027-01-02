@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
-import os
 from typing import Any
 
-import httpx
-
+from faceless_pipeline.infrastructure.llm_providers import (  # noqa: F401 - re-exported for callers
+    ChatClient,
+    FallbackLlmClient,
+    OpenAICompatibleClient,
+    llm_client_from_env,
+)
 from faceless_pipeline.quality.domain.model import SourceCitation
 from faceless_pipeline.research.application.acl import slugify
 from faceless_pipeline.research.domain.model import RankedTopic, TopicCandidate, TopicScore
@@ -162,7 +165,13 @@ class MockScriptComposer:
 
 
 class ReferenceStoryComposer:
-    """Dry-run composer: paraphrase the reference outline in stored order."""
+    """Build the script straight from the reference outline, in stored order, with no LLM.
+
+    Dry runs use it, and so do live runs without an LLM key. A line can be a plain
+    string or a mapping with ``text`` and optional ``impact_word``, ``visual_query``
+    and ``layout``. A beat with ``lines: []`` is left off screen. An optional
+    ``publish`` block sets the title, description and hashtags.
+    """
 
     def compose(
         self,
@@ -196,27 +205,35 @@ class ReferenceStoryComposer:
         motions = ("drop", "rise", "slide", "pop")
         line_index = 0
         for beat in beats_payload:
-            lines = [str(line).strip() for line in beat.get("lines") or [] if str(line).strip()]
-            if not lines:
-                lines = [str(beat.get("summary") or topic_hook)]
-            for line in lines:
+            if "lines" in beat and not beat.get("lines"):
+                continue  # kept in the outline for order and facts, but not shown
+            entries = [_reference_line(item) for item in beat.get("lines") or []]
+            entries = [entry for entry in entries if entry["text"]]
+            if not entries:
+                entries = [_reference_line(str(beat.get("summary") or topic_hook))]
+            for entry in entries:
+                line = entry["text"]
                 role = "opening" if line_index == 0 else "process"
                 words = line.split()
+                impact = entry.get("impact_word") or words[-1].strip(".,")
+                subject = entry.get("visual_query") or f"{query} {beat.get('id')}"
+                digits = impact.replace(",", "")
                 script_beats.append(
                     ScriptBeat(
                         role=role,
                         text=line,
-                        visual_query=f"{query} {beat.get('id')}",
+                        visual_query=subject,
                         claim=str(beat.get("summary") or line),
-                        visual_prompt=f"{art_direction} {query} {beat.get('id')}".strip(),
+                        visual_prompt=f"{art_direction} {subject}".strip(),
                         shot_kind="hero",
                         background=backgrounds[line_index % 3],
                         hero_object=query,
-                        context_prompt=f"grayscale factory view of {query} {beat.get('id')}",
-                        impact_word=words[-1].strip("."),
+                        context_prompt=subject if entry.get("visual_query") else f"grayscale factory view of {subject}",
+                        impact_word=impact,
                         motion=motions[line_index % 4],
                         text_chunks=tuple(_phrase_chunks(words)),
-                        layout=layouts[line_index % len(layouts)],
+                        counter_value=int(digits) if digits.isdigit() else None,
+                        layout=entry.get("layout") or layouts[line_index % len(layouts)],
                         reference_beat_id=str(beat["id"]),
                         reference_order=int(beat["order"]),
                     )
@@ -242,20 +259,27 @@ class ReferenceStoryComposer:
                 reference_order=last.reference_order,
             )
         opening = script_beats[0].text
+        publish = dict(reference_story.get("publish") or {})
         return PlatformScript(
             platform_id=PlatformId(platform_id),
             topic_id=TopicId(slugify(topic_title)),
-            title=topic_title[:90],
+            title=str(publish.get("title") or topic_title)[:90],
             hook=opening,
             beats=script_beats,
             cta=cta,
-            description=f"{topic_hook} {cta}",
-            hashtags=["ForgedStory", "shorts"],
+            description=str(publish.get("description") or f"{topic_hook} {cta}").strip(),
+            hashtags=[str(tag) for tag in publish.get("hashtags") or ["ForgedStory", "shorts"]],
             target_duration=Duration(target_length_sec),
             sources=[],
             script_mode="reference_story",
             loop_line=script_beats[-1].text,
         )
+
+
+def _reference_line(item: object) -> dict[str, str]:
+    if isinstance(item, dict):
+        return {key: str(value).strip() for key, value in item.items() if value is not None}
+    return {"text": str(item).strip()}
 
 
 class MockMadeComposer:
@@ -418,48 +442,8 @@ class MockCinematicComposer:
         )
 
 
-class OpenAICompatibleClient:
-    def __init__(self, api_key: str, base_url: str, model: str) -> None:
-        self.api_key = api_key
-        self.base_url = base_url.rstrip("/")
-        self.model = model
-
-    def complete_json(self, prompt: str, schema: dict[str, Any] | None = None) -> dict[str, Any]:
-        payload = {
-            "model": self.model,
-            "temperature": 0.4,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {"role": "system", "content": "Return valid JSON only."},
-                {"role": "user", "content": prompt},
-            ],
-        }
-        if schema is not None:
-            payload["response_format"] = {
-                "type": "json_schema",
-                "json_schema": {"name": "script_payload", "schema": schema, "strict": False},
-            }
-        response = httpx.post(
-            f"{self.base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            json=payload,
-            timeout=60.0,
-        )
-        if schema is not None and response.status_code >= 400:
-            payload["response_format"] = {"type": "json_object"}
-            response = httpx.post(
-                f"{self.base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {self.api_key}"},
-                json=payload,
-                timeout=60.0,
-            )
-        response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
-        return _parse_json_object(content)
-
-
 class LlmTopicEvaluator:
-    def __init__(self, client: OpenAICompatibleClient, prompt_template: str, niche_meta: dict[str, str]) -> None:
+    def __init__(self, client: ChatClient, prompt_template: str, niche_meta: dict[str, str]) -> None:
         self.client = client
         self.prompt_template = prompt_template
         self.niche_meta = niche_meta
@@ -550,7 +534,7 @@ class LlmTopicEvaluator:
 
 
 class LlmScriptComposer:
-    def __init__(self, client: OpenAICompatibleClient) -> None:
+    def __init__(self, client: ChatClient) -> None:
         self.client = client
 
     def compose(
@@ -745,14 +729,3 @@ def _script_schema(script_mode: str, reference_story: dict | None = None) -> dic
             },
         },
     }
-
-
-def llm_client_from_env(default_base_url: str, default_model: str) -> OpenAICompatibleClient | None:
-    api_key = os.getenv("LLM_API_KEY", "").strip()
-    if not api_key:
-        return None
-    return OpenAICompatibleClient(
-        api_key=api_key,
-        base_url=os.getenv("LLM_BASE_URL", default_base_url),
-        model=os.getenv("LLM_MODEL", default_model),
-    )

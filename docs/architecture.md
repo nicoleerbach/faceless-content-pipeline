@@ -91,7 +91,7 @@ New clips are tagged and ingested after the run, so later videos get cheaper.
 
 | Port | Default adapter | Optional adapters |
 |---|---|---|
-| Topic evaluator / script composer | Mock in dry-run; OpenAI-compatible LLM when `LLM_API_KEY` exists | Any OpenAI-compatible base URL |
+| Topic evaluator / script composer | Mock in dry-run; LLM when `LLM_API_KEY`, `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` exists | Keys are tried in order and an out-of-credit key is skipped (`llm_providers.py`) |
 | Speech synthesizer | edge-tts | Piper (local), xAI TTS, ElevenLabs (paid), mock |
 | Visual provider | Library, then Pexels/Pixabay, then procedural | Grok Imagine (cinematic default), Higgsfield upgrade, Ken Burns, cinematic placeholder |
 | Video assembler | ffmpeg | A MoviePy adapter can implement the same `VideoAssembler` port |

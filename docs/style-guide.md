@@ -1,5 +1,10 @@
 # Style library
 
+> The Forged Story channel now renders through the `how_its_made` style pack
+> (`style_packs/how_its_made/`, see `style_packs/README.md`). The motion-graphics
+> rules below describe the earlier renderer, which styles without a `style_pack`
+> still use.
+
 Styles are named packages in `configs/styles.yaml`. A channel picks one style id, or `auto`. The Forged Story look is the `forged_story` package. `cinematic_story` remains an alias for that package.
 
 Each package carries palette rules, fonts, layout library, motion and cut pacing, caption treatment, SFX and music, and visual generation prompts. Adding a style is config plus assets only.
