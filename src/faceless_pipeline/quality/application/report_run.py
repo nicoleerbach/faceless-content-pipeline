@@ -67,6 +67,7 @@ def write_quality_report(data: QualityReportInput, path: Path) -> QualityReportR
                 "run_id": report.run_id,
                 "passed": report.passed,
                 "preview": data.preview,
+                "shared_passed": True,
                 "topic_title": report.topic_title,
                 "script_text": report.script_text,
                 "sources": [asdict(source) for source in report.sources],

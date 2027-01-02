@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from faceless_pipeline.assets.application.sharing import digest_of
 from faceless_pipeline.evaluation.application.evaluate_cut import EvaluateCut
 from faceless_pipeline.evaluation.domain.model import EvalCheck, EvaluationReport
 from faceless_pipeline.infrastructure.llm import MockScriptComposer
@@ -18,7 +19,7 @@ from faceless_pipeline.interfaces import cli
 from faceless_pipeline.orchestration.handoff import HandoffStore, QualityHandoff
 from faceless_pipeline.orchestration.orchestrator import PipelineOrchestrator
 from faceless_pipeline.production.application.render_cut import RenderMasterCut
-from faceless_pipeline.shared_kernel.errors import QualityGateFailed
+from faceless_pipeline.shared_kernel.errors import PublishIncomplete, RunPaused
 from test_destination_assets import (
     CHANNEL,
     PRODUCTION,
@@ -137,12 +138,14 @@ def test_only_the_second_cut_fails_and_only_it_is_rendered_again(shared, monkeyp
     assert checks(handoff.evaluation.reports[TIKTOK])["resolution"]
 
 
-def test_a_second_cut_that_keeps_failing_stops_the_run_and_is_named(shared, monkeypatch):
+def test_a_second_cut_that_keeps_failing_does_not_block_the_first(shared, monkeypatch):
     shrink_cuts(monkeypatch, TIKTOK, times=9)
-    with pytest.raises(QualityGateFailed, match=f"{TIKTOK}: Frame 720x1280"):
+    with pytest.raises(PublishIncomplete, match=TIKTOK):
         dry_run(shared)
     handoff = dry_run.store.read()
-    assert (handoff.status, handoff.publish) == ("failed", None)
+    assert handoff.status == "partially_complete"
+    assert handoff.publish.statuses[SHORTS] in {"dry_run", "held_for_review"}
+    assert handoff.publish.statuses[TIKTOK] == "blocked"
     assert handoff.evaluation.failed == [TIKTOK]
     assert read(handoff.evaluation.reports[SHORTS])["passed"]
 
@@ -190,7 +193,14 @@ def retries(root, paid, monkeypatch):
         return compose(self, **request)
 
     def quality(self, handoff, run_dir, store):
-        handoff.quality = QualityHandoff(report_path="", passed=True)
+        path = run_dir / "quality" / "report.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        destinations = {
+            platform: {"passed": True, "evidence": digest_of(self._evidence(handoff, platform))}
+            for platform in handoff.platforms
+        }
+        path.write_text(json.dumps({"passed": True, "shared_passed": True, "destinations": destinations}))
+        handoff.quality = QualityHandoff(report_path=str(path), passed=True, shared_passed=True)
         return handoff
 
     def evaluate(self, handoff, run_dir, platform):
@@ -278,16 +288,18 @@ def test_a_retry_that_was_interrupted_continues_with_the_same_destination(root, 
     assert retries.work() == ([TIKTOK], [TIKTOK], [TIKTOK])
 
 
-def test_a_resumed_retry_that_fails_again_is_reported_as_failed(root, paid, own_words, retries, monkeypatch):
+def test_a_resumed_retry_that_fails_again_keeps_the_other_result(root, paid, own_words, retries, monkeypatch):
     retries.fail = {TIKTOK: "production"}
     with monkeypatch.context() as patch:
         patch.setattr(RenderMasterCut, "execute", _killed_after(2, RenderMasterCut.execute))
         store = start(root, error=KeyboardInterrupt, match="")
     # The fixture fails the first evaluation it sees, so this makes the retried cut fail too.
     retries.evaluated.clear()
-    resume(root, store, error=QualityGateFailed, match=f"{TIKTOK}: fixture failure")
+    # The fixture stops at the publishing boundary; the valid peer remains eligible.
+    resume(root, store, error=RunPaused, match="stop before production")
     handoff = store.read()
-    assert (handoff.status, handoff.evaluation.failed) == ("failed", [TIKTOK])
+    assert handoff.evaluation.failed == [TIKTOK]
+    assert read(handoff.evaluation.reports[SHORTS])["passed"]
 
 
 def _killed_after(times, execute):
@@ -333,7 +345,7 @@ def test_vision_looks_again_only_at_the_cut_that_changed(shared, monkeypatch):
     assert looked.count(SHORTS) and looked.count(TIKTOK) == 2 * looked.count(SHORTS)
 
 
-def test_a_quality_failure_on_the_second_cut_names_it_and_clears_the_first(shared, monkeypatch):
+def test_a_quality_failure_on_the_second_cut_leaves_the_first_eligible(shared, monkeypatch):
     review = MockVisionReviewer.review_frame
 
     def reject_second(self, **request):
@@ -342,9 +354,12 @@ def test_a_quality_failure_on_the_second_cut_names_it_and_clears_the_first(share
         return {**found, **covered}
 
     monkeypatch.setattr(MockVisionReviewer, "review_frame", reject_second)
-    with pytest.raises(QualityGateFailed, match=f"^{TIKTOK}: covered$"):
+    with pytest.raises(PublishIncomplete, match=TIKTOK):
         dry_run(shared)
     handoff = dry_run.store.read()
+    assert handoff.status == "partially_complete"
+    assert handoff.publish.statuses[SHORTS] in {"dry_run", "held_for_review"}
+    assert handoff.publish.statuses[TIKTOK] == "blocked"
     destinations = read(handoff.quality.report_path)["destinations"]
     assert handoff.quality.failed == [TIKTOK]
     assert {name: item["passed"] for name, item in destinations.items()} == {SHORTS: True, TIKTOK: False}

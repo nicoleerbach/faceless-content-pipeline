@@ -607,7 +607,7 @@ providers. Complete and locally commit one verified checkpoint at a time.
   validation into Publishing, separate pure decisions from coordination, use
   ports for config and artifacts, and preserve revalidation, approval,
   journaling and replay protection. Revalidate unbound legacy evidence.
-- [ ] **C2.4 · Destination independence.** Test first, then distinguish shared
+- [x] **C2.4 · Destination independence.** Test first, then distinguish shared
   production failures from destination-specific failures. Preserve successful
   results and receipts, bind evidence to its destination, and resume partial
   runs safely. Update whole-run failure tests and architecture documentation.
@@ -721,3 +721,35 @@ C2.5.
 
 **Next action.** Stop for C2.3 review. C2.4 requires separate approval and
 acceptance criteria; do not start it here.
+
+
+## C2.4 checkpoint · 2027-01-01
+
+**Scope.** Added failing acceptance tests before changing behavior. Quality and
+Evaluation outcomes now advance independently; Publishing still decides from
+the destination's own bound evidence and current rules. A shared missing
+artifact blocks every destination that needs it. A failed reference check
+does not generate that destination's downstream assets. The orchestrator
+coordinates retries, preserves completed destinations and records
+`partially_complete` or `destinations_blocked` when work remains.
+
+**Intentional changes.** A destination-specific quality, evaluation or upload
+failure no longer prevents another eligible destination from proceeding.
+Retry allowance is per destination across resumes; disabled retries do not
+block peers. Confirmed uploads, evidence and journaled spend survive
+interruption or loss of a historical local copy. Missing current artifacts
+remain fail-closed. Legacy unbound evidence still requires fresh validation.
+Single-destination gate failures retain their previous behavior.
+
+**Verification.** Offline acceptance covers success, independent quality,
+evaluation and upload failures, shared missing/invalidated artifacts,
+three destinations and reversed order, interruption, partial resume, retry
+exhaustion, legacy evidence, and missing historical copies. Provider and
+publisher doubles use the real journal; network access was denied by the OS.
+The 343-test relevant offline regression selection passed (4 existing pytest
+warnings). The reference-gate missing-script guard was added after that run
+started; its targeted selection passed 9 tests. All 27 final C2.4 acceptance
+and architecture tests passed on the final code. Ruff 0.17.8 passed across
+src/tests (0 before, 0 after). The full repository suite remains C2.5.
+
+**Next action.** Stop for C2.4 review. C2.5 full verification is not started.

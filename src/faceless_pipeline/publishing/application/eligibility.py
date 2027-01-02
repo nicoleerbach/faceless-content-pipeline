@@ -38,6 +38,7 @@ class QualityEvidence:
     path: Path
     passed: bool
     failed: bool
+    shared_passed: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -48,6 +49,7 @@ class EvaluationEvidence:
     evidence_sha256: str | None
     binding: dict[str, str]
     legacy_single: bool
+    shared_passed: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -178,9 +180,11 @@ class PublicationEligibility:
                 quality=quality_proof,
                 quality_passed=quality.passed,
                 quality_failed=quality.failed,
+                quality_shared_passed=quality.shared_passed,
                 evaluation=proof,
                 evaluation_passed=evaluation.passed,
                 evaluation_failed=evaluation.failed,
+                evaluation_shared_passed=evaluation.shared_passed,
                 expected_quality_sha256=fingerprint(looked_at),
                 expected_evaluation_sha256=fingerprint([looked_at, current.rubric()]),
                 expected_binding=expected,

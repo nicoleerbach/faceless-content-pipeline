@@ -44,6 +44,7 @@ class DistributeCuts:
         destination: Path,
         decide: Callable[[PublicationPlan], EligibilityDecision],
         synthetic_media: dict[str, bool] | None = None,
+        unavailable: dict[str, str] | None = None,
         review_mode: bool = False,
         uploaded: Callable[[str], dict[str, Any] | None] | None = None,
         attempt: Callable[[Callable[[], UploadReceipt], str], UploadReceipt] = _send_once,
@@ -60,6 +61,34 @@ class DistributeCuts:
         errors: list[Exception] = []
         for platform_id in platforms:
             plan, sent = None, None
+            # A historical receipt can be recovered without a local cut. It never authorizes a send.
+            record = uploaded(platform_id) if uploaded else None
+            row = rows.get(platform_id) or {}
+            missing = bool(unavailable and platform_id in unavailable) or (
+                platform_id not in cuts or not cuts[platform_id].is_file() or platform_id not in scripts
+            )
+            if (
+                missing and record and row.get("status") in FINISHED and not row.get("dry_run")
+                and row.get("remote_id") and row["remote_id"] == record.get("video_id")
+                and all(row.get(key) == record[key] for key in ("account", "video_sha256", "metadata_sha256")
+                        if key in record)
+            ):
+                receipts.append(UploadReceipt(
+                    PlatformId(platform_id), row["status"], row["remote_id"],
+                    row.get("url"), False, row.get("detail", ""),
+                ))
+                continue
+            if missing:
+                reason = (unavailable or {}).get(platform_id, "its production artifacts are missing")
+
+                errors.append(RunPaused(reason))
+                receipt = _unfinished(platform_id, RunPaused(reason), record, dry_run)
+                decisions[platform_id] = {"platform": platform_id, "eligible": False, "reasons": [reason]}
+                rows[platform_id] = _receipt_row(receipt, None, None)
+                receipts.append(receipt)
+                _write(decisions_path, platforms, decisions)
+                _write(destination, platforms, rows)
+                continue
             try:
                 plan = plan_from_cut(
                     platform_id=platform_id,
@@ -71,7 +100,6 @@ class DistributeCuts:
                     contains_synthetic_media=(synthetic_media or {}).get(platform_id, False),
                     held_for_review=review_mode,
                 )
-                record = uploaded(platform_id) if uploaded else None
                 if record is not None:
                     receipt = self._finished(plan, record, rows.get(platform_id), attempt)
                 else:

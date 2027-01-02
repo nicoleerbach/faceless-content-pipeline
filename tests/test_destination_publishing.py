@@ -294,7 +294,7 @@ def test_a_pass_for_one_destination_never_authorizes_the_other(world, monkeypatc
     assert {name: row["eligible"] for name, row in decisions.items()} == {refused: False, other(refused): True}
     assert rows(store)[refused]["remote_id"] is None
     # Resuming makes the checks again, and then sends only what was refused.
-    assert store.read().status == "production_complete"
+    assert store.read().status == "partially_complete"
     world.evaluated.clear()
     again(world, store)
     assert refused in world.evaluated or change in (no_quality, failed_quality, borrowed_quality)
@@ -302,10 +302,12 @@ def test_a_pass_for_one_destination_never_authorizes_the_other(world, monkeypatc
 
 
 @pytest.mark.parametrize("failing", BOTH)
-def test_a_failed_evaluation_still_stops_the_whole_run(world, failing):
+def test_a_failed_evaluation_blocks_only_its_destination(world, failing):
     world.fail_evaluation = {failing}
-    store = run(world, error=Exception, match=f"fixture {failing}")
-    assert (store.read().status, world.asked, world.sent) == ("failed", [], [])
+    store = run(world, error=PublishIncomplete, match=failing)
+    assert store.read().status == "partially_complete"
+    assert world.uploads() == [other(failing)]
+    assert statuses(store) == {failing: "blocked", other(failing): "published"}
 
 
 def test_an_ai_disclosure_belongs_to_the_destination_that_needs_it(world):
@@ -393,7 +395,7 @@ def test_one_platform_failing_leaves_the_other_published_and_is_tried_again_alon
     assert store.read().publish.statuses == statuses(store)
     assert world.uploads().count(other(failing)) == 1
     # It can be resumed, and the day already counts the video that is up.
-    assert store.read().status == "evaluation_complete"
+    assert store.read().status == "partially_complete"
     assert len((world.root / "runs" / "cadence.jsonl").read_text().splitlines()) == 1
     kept = rows(store)[other(failing)]
     world.at.clear()

@@ -209,3 +209,7 @@ class AssessDestination:
                 )
             )
         return DestinationQualityResult(results, needs, reviews)
+
+
+def unavailable_quality(detail: str) -> DestinationQualityResult:
+    return DestinationQualityResult([GateResult("artifact_evidence", False, detail)], False, None)

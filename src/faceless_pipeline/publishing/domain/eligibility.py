@@ -29,9 +29,11 @@ class EvidenceFacts:
     quality: QualityProof | None = None
     quality_passed: bool = False
     quality_failed: bool = False
+    quality_shared_passed: bool | None = None
     evaluation: EvaluationProof | None = None
     evaluation_passed: bool = False
     evaluation_failed: bool = False
+    evaluation_shared_passed: bool | None = None
     expected_quality_sha256: str = ""
     expected_evaluation_sha256: str = ""
     expected_binding: dict[str, str] | None = None
@@ -59,14 +61,20 @@ def evidence_problems(facts: EvidenceFacts) -> list[str]:
     problems = []
     if facts.quality is None:
         problems.append("it has no quality result of its own")
-    elif not facts.quality.passed or not facts.quality_passed or facts.quality_failed:
+    elif (
+        not facts.quality.passed or facts.quality_failed or facts.quality_shared_passed is False
+        or not (facts.quality_passed or facts.quality_shared_passed is True)
+    ):
         problems.append("its quality checks did not pass")
     elif facts.quality.evidence_sha256 != facts.expected_quality_sha256:
         problems.append("its quality result is for an earlier version")
 
     if facts.evaluation is None:
         return [*problems, "it has no evaluation of its own"]
-    if not facts.evaluation.passed or not facts.evaluation_passed or facts.evaluation_failed:
+    if (
+        not facts.evaluation.passed or facts.evaluation_failed or facts.evaluation_shared_passed is False
+        or not (facts.evaluation_passed or facts.evaluation_shared_passed is True)
+    ):
         return [*problems, "its evaluation did not pass"]
     if facts.evaluation.evidence_sha256 != facts.expected_evaluation_sha256:
         problems.append("its evaluation is for an earlier version")

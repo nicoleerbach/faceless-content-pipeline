@@ -26,6 +26,8 @@ StageName = Literal[
     "assets_complete",
     "production_complete",
     "evaluation_complete",
+    "partially_complete",
+    "destinations_blocked",
     "publish_complete",
     "logged",
     "held_for_review",
@@ -43,6 +45,7 @@ class ResearchHandoff(BaseModel):
 class ScriptHandoff(BaseModel):
     scripts: dict[str, str]
     word_counts: dict[str, int]
+    reference_failures: dict[str, str] = Field(default_factory=dict)
 
 
 class AssetHandoff(BaseModel):
@@ -87,6 +90,8 @@ class QualityHandoff(BaseModel):
     contains_synthetic_media: bool = False
     # The destinations with a blocking failure. The report has each one's own results.
     failed: list[str] = Field(default_factory=list)
+    # Explicitly distinguishes a shared gate from the aggregate of destination checks.
+    shared_passed: bool | None = None
 
 
 class EvaluationHandoff(BaseModel):
@@ -102,8 +107,13 @@ class EvaluationHandoff(BaseModel):
     # A digest of what each destination's result was based on. A pass counts only while it still matches.
     evidence: dict[str, str] = Field(default_factory=dict)
     # What each result may be used to publish: platform, account, cut, metadata, rules and report.
-    # Empty for older runs, where only the one destination of a single-destination run may be published.
+    # Empty for older runs; publication requires fresh bound evidence.
     bindings: dict[str, dict[str, str]] = Field(default_factory=dict)
+    shared_passed: bool | None = None
+    failure_details: dict[str, str] = Field(default_factory=dict)
+    # None means an older handoff with only the run-wide eval_retried flag.
+    retried: list[str] | None = None
+    retrying: list[str] | None = None
 
 
 class PlanHandoff(BaseModel):

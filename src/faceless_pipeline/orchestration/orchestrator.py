@@ -51,14 +51,18 @@ from faceless_pipeline.publishing.domain.model import (
     PublicationPlan,
     upload_provider,
 )
-from faceless_pipeline.quality.application.assess_destination import DestinationQualityInput, DestinationQualityResult
+from faceless_pipeline.quality.application.assess_destination import (
+    DestinationQualityInput,
+    DestinationQualityResult,
+    unavailable_quality,
+)
 from faceless_pipeline.quality.application.assess_reference import ReferenceQualityInput
 from faceless_pipeline.quality.application.report_run import (
     DestinationAssessment,
     QualityReportInput,
     write_quality_report,
 )
-from faceless_pipeline.quality.domain.model import SourceCitation
+from faceless_pipeline.quality.domain.model import GateResult, SourceCitation
 from faceless_pipeline.quality.domain.services import CadencePolicy
 from faceless_pipeline.scripting.application.acl import topic_from_brief_payload
 from faceless_pipeline.shared_kernel.errors import (
@@ -90,6 +94,8 @@ UNPUBLISHED = {
     "assets_complete",
     "production_complete",
     "evaluation_complete",
+    "partially_complete",
+    "destinations_blocked",
 }
 
 BEFORE_ASSETS = {"created", "research_complete", "script_complete"}
@@ -393,25 +399,38 @@ class PipelineOrchestrator:
                     backoff_sec=backoff,
                     label="production",
                 )
-            if force or handoff.status == "production_complete":
+            revisiting = handoff.status in {"partially_complete", "destinations_blocked"}
+            if revisiting and handoff.script and handoff.script.reference_failures:
+                handoff = self._reference_gate(handoff, run_dir, store)
+            if revisiting and handoff.script:
+                blocked = set(handoff.script.reference_failures)
+                packs = handoff.assets.packs if handoff.assets else {}
+                missing = [name for name in handoff.platforms if name not in blocked and name not in packs]
+                if missing and (not handoff.assets or handoff.assets.packs):
+                    handoff = self._assets(handoff, run_dir, store)
+                    handoff = self._production(handoff, run_dir, store)
+            if force or handoff.status == "production_complete" or revisiting:
                 handoff = with_retries(
                     lambda: self._quality(handoff, run_dir, store),
                     attempts=1,
                     backoff_sec=backoff,
                     label="quality",
                 )
-            if (force or handoff.status == "production_complete") and handoff.quality and handoff.quality.passed:
+            if (force or handoff.status == "production_complete" or revisiting) and handoff.quality:
                 handoff = self._evaluate(handoff, run_dir, store)
-                if handoff.evaluation and not handoff.evaluation.passed:
-                    if handoff.eval_retried:
-                        raise QualityGateFailed(_eval_failure(handoff))
-                    handoff = self._retry_weakest(handoff, run_dir, store)
+                if handoff.evaluation and handoff.evaluation.failed:
+                    retried = self._retried_destinations(handoff)
+                    remaining = [name for name in handoff.evaluation.failed if name not in retried]
+                    if remaining and self.services.cost_budget.spent_usd < self.services.cost_budget.cap_usd:
+                        handoff = self._retry_weakest(handoff, run_dir, store)
+                    elif len(handoff.platforms) == 1:
+                        suffix = " Cost cap leaves no room for a retry." if remaining else ""
+                        raise QualityGateFailed(_eval_failure(handoff) + suffix)
             if (
-                (force or handoff.status in {"production_complete", "evaluation_complete"})
-                and handoff.quality
-                and handoff.quality.passed
-                and handoff.evaluation
-                and handoff.evaluation.passed
+                (force or handoff.status in {"production_complete", "evaluation_complete",
+                                             "partially_complete", "destinations_blocked"})
+                and handoff.quality and (handoff.quality.passed or handoff.quality.shared_passed is True)
+                and handoff.evaluation and (handoff.evaluation.passed or handoff.evaluation.shared_passed is True)
             ):
                 # Retries each destination by itself, so one that is done is not sent through again.
                 handoff = self._publish(handoff, run_dir, store)
@@ -477,14 +496,18 @@ class PipelineOrchestrator:
             evaluation.failed or handoff.platforms[:1], evaluation.retry_stage or "production"
         )
         reached = RETRY_ORDER[: RETRY_ORDER.index(stage) + 1]
-        return [platform for platform in handoff.platforms if stages.get(platform) in reached]
+        active = evaluation.retrying
+        return [
+            platform for platform in handoff.platforms
+            if stages.get(platform) in reached and (active is None or platform in active)
+        ]
 
     def _untouched(self, handoff: HandoffDocument, stage: str) -> list[str]:
         """The evaluated destinations whose output of this stage a retry leaves as it is."""
         redo = self._redo(handoff, stage)
         if not redo or not handoff.evaluation:
             return []
-        return [name for name in handoff.platforms if name in handoff.evaluation.reports and name not in redo]
+        return [name for name in handoff.platforms if name not in redo]
 
     @staticmethod
     def _one_per_pack(handoff: HandoffDocument) -> list[str]:
@@ -492,14 +515,23 @@ class PipelineOrchestrator:
         assert handoff.assets is not None
         found: dict[str, str] = {}
         for platform in handoff.platforms:
+            if handoff.assets.packs and platform not in handoff.assets.packs:
+                continue
             found.setdefault(handoff.assets.pack_for(platform), platform)
         return list(found.values())
 
     def _packs(self, handoff: HandoffDocument) -> list[dict]:
-        """Every asset pack of the run once."""
+        """Readable packs for reporting only; execution validates its own required artifacts."""
         if not handoff.assets:
             return []
-        return [_read_json(handoff.assets.pack_for(platform)) for platform in self._one_per_pack(handoff)]
+        packs = []
+        for platform in self._one_per_pack(handoff):
+            try:
+                packs.append(_read_json(handoff.assets.pack_for(platform)))
+            except (OSError, ValueError):
+                # A completed destination may no longer have its local copy.
+                continue
+        return packs
 
     def _script(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
         assert handoff.research is not None
@@ -545,18 +577,25 @@ class PipelineOrchestrator:
         selected = next(topic for topic in brief["topics"] if topic["topic_id"] == brief["selected_topic_id"])
         reference = selected.get("reference_story") or {}
         transcript = self._reference_transcript(selected)
-        results = {
-            platform: self.services.assess_reference.execute(
-                ReferenceQualityInput(
-                    beats=_read_json(handoff.script.scripts[platform]).get("beats") or [],
-                    reference=reference,
-                    transcript=transcript,
+        completed = self._completed_destinations(handoff)
+        results = {}
+        for platform in handoff.platforms:
+            if platform in completed:
+                continue
+            try:
+                results[platform] = self.services.assess_reference.execute(
+                    ReferenceQualityInput(
+                        beats=_read_json(handoff.script.scripts[platform]).get("beats") or [],
+                        reference=reference,
+                        transcript=transcript,
+                    )
                 )
-            )
-            for platform in handoff.platforms
-        }
+            except (OSError, ValueError, KeyError, QualityGateFailed) as exc:
+                results[platform] = GateResult("reference_fidelity", False, safe_detail(exc))
+        if not results:
+            return handoff
         failed = {platform: item for platform, item in results.items() if not item.passed}
-        result = results[handoff.platforms[0]]
+        result = next(iter(results.values()))
         if failed:
             detail = "; ".join(_named(handoff, platform, item.detail) for platform, item in failed.items())
             result = replace(result, passed=False, detail=detail)
@@ -566,11 +605,17 @@ class PipelineOrchestrator:
             json.dumps({"passed": result.passed, "detail": result.detail, "gate": result.name}, indent=2) + "\n",
             encoding="utf-8",
         )
-        if not result.passed:
+        handoff.script.reference_failures = {platform: item.detail for platform, item in failed.items()}
+        if failed and len(handoff.platforms) == 1:
             handoff.errors.append(result.detail)
             handoff.status = "failed"
             store.write(handoff)
             raise QualityGateFailed(result.detail)
+        if failed and not completed and len(failed) == len(handoff.platforms):
+            handoff.status = "destinations_blocked"
+            store.write(handoff)
+            raise RunPaused("Every destination failed its reference check: " + result.detail)
+        store.write(handoff)
         return handoff
 
     def _assets(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
@@ -585,12 +630,15 @@ class PipelineOrchestrator:
         shared = RunAssets(folder)
         redo = self._redo(handoff, "assets")
         kept = self._kept_packs(handoff, shared)
-        shared.finished += [_read_json(path) for path in _unique(kept.values())]
+        shared.finished += [_read_json(path) for path in _unique(kept.values()) if path.is_file()]
         # A pack that another destination still uses is never overwritten.
         taken = {path.parent for path in kept.values()}
         paths: dict[str, Path] = {}
         packs: dict[str, str] = {}
+        completed = self._completed_destinations(handoff)
         for platform in handoff.platforms:
+            if handoff.script.reference_failures.get(platform) and platform not in completed:
+                continue
             if platform in kept:
                 packs[platform] = str(kept[platform])
                 continue
@@ -606,9 +654,14 @@ class PipelineOrchestrator:
                 shared.finished.append(pack)
                 paths[inputs.sha256] = work_dir / PACK
             packs[platform] = str(paths[inputs.sha256])
-        made, first = shared.finished, _read_json(packs[handoff.platforms[0]])
+        first_platform = next(name for name in handoff.platforms if name in packs)
+        first_path = Path(packs[first_platform])
+        first = _read_json(first_path) if first_path.is_file() else {
+            "voiceover_path": handoff.assets.voiceover_path, "captions_path": handoff.assets.captions_path,
+        }
+        made = shared.finished
         handoff.assets = AssetHandoff(
-            pack_path=packs[handoff.platforms[0]],
+            pack_path=packs[first_platform],
             voiceover_path=first["voiceover_path"],
             captions_path=first["captions_path"],
             clip_paths=_unique(clip["path"] for pack in made for clip in pack["clips"]),
@@ -623,9 +676,16 @@ class PipelineOrchestrator:
     def _kept_packs(self, handoff: HandoffDocument, shared: RunAssets) -> dict[str, Path]:
         """The packs that a retry after evaluation leaves as they are, for the destinations that use them."""
         kept: dict[str, Path] = {}
+        if not handoff.assets:
+            return kept
+        completed = self._completed_destinations(handoff)
         for platform in self._untouched(handoff, "assets"):
-            assert handoff.assets is not None
+            if handoff.assets.packs and platform not in handoff.assets.packs:
+                continue
             path = Path(handoff.assets.pack_for(platform))
+            if platform in completed:
+                kept[platform] = path
+                continue
             pack = _read_json(path) if path.exists() else {}
             if pack.get("inputs_sha256"):
                 intact = shared.saved_pack(path.parent, self._pack_inputs(handoff, platform, attempt="")) is not None
@@ -714,14 +774,22 @@ class PipelineOrchestrator:
         cuts: dict[str, ProductionCutHandoff] = {}
         untouched = self._untouched(handoff, "production")
         earlier = handoff.production.cuts if handoff.production else {}
+        completed = self._completed_destinations(handoff)
+        redo = self._redo(handoff, "production")
         for platform in handoff.platforms:
+            if platform in completed:
+                if platform in earlier:
+                    cuts[platform] = earlier[platform]
+                continue
+            if handoff.script and handoff.script.reference_failures.get(platform):
+                continue
             pack_path = Path(handoff.assets.pack_for(platform))
             pack_sha256 = file_sha256(pack_path)
             pack = _read_json(pack_path)
             cut = earlier.get(platform)
             # A retry renders only what failed or whose pack changed. Older cuts did not record their pack.
             # Older packs are never written again, so the one still in use is the one such a cut was made from.
-            if cut and platform in untouched and Path(cut.video_path).exists():
+            if cut and (platform in untouched or platform not in redo) and Path(cut.video_path).exists():
                 made_from = cut.pack_sha256 or (None if pack.get("inputs_sha256") else pack_sha256)
                 if made_from == pack_sha256:
                     cuts[platform] = cut
@@ -749,20 +817,25 @@ class PipelineOrchestrator:
             return None
         from faceless_pipeline.improvement.application.record_variant import RecordVariant, build_variant
 
-        script_payload = json.loads(
-            Path(handoff.script.scripts[handoff.platforms[0]]).read_text(encoding="utf-8")
+        scripts = _report_scripts(handoff)
+        platform = next(
+            (name for name in handoff.platforms if name in scripts and name in handoff.production.cuts), None
         )
+        if platform is None:
+            return None
+        script_payload = scripts[platform]
         beats = script_payload.get("beats") or []
         style = self.settings.style
         score = None
         if handoff.evaluation:
-            checks = json.loads(Path(handoff.evaluation.report_path).read_text(encoding="utf-8")).get("checks") or []
+            path = handoff.evaluation.reports.get(platform) or handoff.evaluation.report_path
+            checks = _read_json(path).get("checks") or [] if Path(path).is_file() else []
             if checks:
                 score = sum(float(item.get("score") or 0.0) for item in checks) / len(checks)
         video_id = ""
         if handoff.publish:
             receipts = json.loads(Path(handoff.publish.receipts_path).read_text(encoding="utf-8"))
-            own = (row for row in receipts if row.get("platform") == handoff.platforms[0])
+            own = (row for row in receipts if row.get("platform") == platform)
             video_id = str(next(own, {}).get("remote_id") or "")
         record = build_variant(
             run_id=handoff.run_id,
@@ -770,7 +843,7 @@ class PipelineOrchestrator:
             video_id=video_id,
             topic=handoff.research.selected_title,
             hook_line=str((beats[0] or {}).get("text") or "") if beats else "",
-            length_sec=float(handoff.production.cuts[handoff.platforms[0]].duration_sec),
+            length_sec=float(handoff.production.cuts[platform].duration_sec),
             style_id=handoff.style,
             cut_pace_sec=float(style.pacing.clip_min_sec),
             type_size=int(style.type.setup_size),
@@ -803,7 +876,7 @@ class PipelineOrchestrator:
         if handoff.publish:
             receipts = json.loads(Path(handoff.publish.receipts_path).read_text(encoding="utf-8"))
         cost = _latest_cost(self._packs(handoff))
-        if cost.get("spent_usd") is None:
+        if (cost.get("spent_usd") or 0.0) < self.services.cost_budget.spent_usd:
             cost["spent_usd"] = self.services.cost_budget.spent_usd
         if cost.get("cap_usd") is None:
             cost["cap_usd"] = self.services.cost_budget.cap_usd
@@ -813,17 +886,21 @@ class PipelineOrchestrator:
         warehouse = ProjectWarehouse(
             JsonWarehouseStore(self.root / self.catalog.pipeline.paths.runs / "warehouse")
         )
+        scripts = _report_scripts(handoff)
         for platform in handoff.platforms:
-            script_path = handoff.script.scripts.get(platform) or next(iter(handoff.script.scripts.values()))
-            script_payload = json.loads(Path(script_path).read_text(encoding="utf-8"))
+            # Never attribute another destination's script or cut to a missing local artifact.
+            if platform not in scripts or platform not in handoff.production.cuts:
+                continue
+            script_payload = scripts[platform]
             beats = script_payload.get("beats") or []
             receipt = next((item for item in receipts if item.get("platform") == platform), {})
             video_id = str(receipt.get("remote_id") or handoff.run_id)
             score = None
             evaluation = None
             if handoff.evaluation:
-                evaluation = _read_json(handoff.evaluation.reports.get(platform) or handoff.evaluation.report_path)
-                checks = evaluation.get("checks") or []
+                path = handoff.evaluation.reports.get(platform)
+                evaluation = _read_json(path) if path and Path(path).is_file() else None
+                checks = (evaluation or {}).get("checks") or []
                 if checks:
                     score = sum(float(item.get("score") or 0.0) for item in checks) / len(checks)
             variant = build_variant(
@@ -988,7 +1065,9 @@ class PipelineOrchestrator:
             duration_sec=cut.duration_sec,
         )
         quality_ref = (
-            QualityEvidence(Path(quality.report_path), quality.passed, platform in quality.failed) if quality else None
+            QualityEvidence(
+                Path(quality.report_path), quality.passed, platform in quality.failed, quality.shared_passed
+            ) if quality else None
         )
         evaluation_ref = EvaluationEvidence(
             Path(evaluation_path) if evaluation_path else None,
@@ -997,6 +1076,7 @@ class PipelineOrchestrator:
             evaluation.evidence.get(platform),
             evaluation.bindings.get(platform) or {},
             legacy_single,
+            evaluation.shared_passed,
         ) if evaluation else None
         artifacts = ArtifactEvidence(
             video=draft.video_path,
@@ -1070,6 +1150,28 @@ class PipelineOrchestrator:
         )
         return self.services.assess_destination.execute(data)
 
+    def _completed_destinations(self, handoff: HandoffDocument) -> set[str]:
+        completed = {name for name in handoff.platforms if self._uploaded(name) is not None}
+        if handoff.dry_run and handoff.publish:
+            completed.update(
+                name for name, status in handoff.publish.statuses.items() if status in {"dry_run", "held_for_review"}
+            )
+        return completed
+
+    def _quality_destinations(self, handoff: HandoffDocument) -> set[str]:
+        """Only explicit shared and destination passes can advance to evaluation."""
+        quality = handoff.quality
+        if not quality or quality.shared_passed is False or not (quality.passed or quality.shared_passed is True):
+            return set()
+        try:
+            rows = _read_json(quality.report_path).get("destinations") or {}
+        except (OSError, ValueError):
+            return set()
+        return {
+            name for name, row in rows.items()
+            if row.get("passed") is True and row.get("evidence") and name not in quality.failed
+        }
+
     def _quality(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
         assert handoff.research is not None
         assert handoff.script is not None
@@ -1090,32 +1192,54 @@ class PipelineOrchestrator:
             for item in selected.get("sources") or []
         ]
         report_path = run_dir / "quality" / "report.json"
-        earlier = _read_json(report_path).get("destinations") or {} if handoff.quality and report_path.exists() else {}
+        earlier_report = _read_json(report_path) if handoff.quality and report_path.exists() else {}
+        earlier = earlier_report.get("destinations") or {}
+        completed = self._completed_destinations(handoff)
         too_short = [] if handoff.preview else self._too_short(handoff)
         assessments: list[DestinationAssessment] = []
-        # Evidence and cached reviews remain bound to each destination.
         for platform in handoff.platforms:
-            evidence = digest_of(self._evidence(handoff, platform))
             before = earlier.get(platform) or {}
-            reviews = before.get("vision_reviews") if before.get("evidence") == evidence else None
-            checked = self._assess_destination(handoff, run_dir, platform, selected, sources, reviews)
-            assessments.append(
-                DestinationAssessment(
-                    platform=platform,
-                    primary=platform == handoff.platforms[0],
-                    too_short=platform in too_short,
-                    evidence=evidence,
-                    assessment=checked,
-                )
-            )
+            if platform in completed:
+                # Preserve the exact evidence used for the confirmed upload, even if local files changed.
+                if before:
+                    checked = DestinationQualityResult(
+                        [GateResult(**item) for item in before.get("results") or []],
+                        bool(before.get("contains_synthetic_media")), before.get("vision_reviews"),
+                    )
+                    assessments.append(DestinationAssessment(
+                        platform, platform == handoff.platforms[0], not before.get("passed"),
+                        before.get("evidence", ""), checked
+                    ))
+                continue
+            evidence = ""
+            try:
+                evidence = digest_of(self._evidence(handoff, platform))
+                reviews = before.get("vision_reviews") if before.get("evidence") == evidence else None
+                reference_failure = handoff.script.reference_failures.get(platform) if handoff.script else None
+                if reference_failure:
+                    checked = unavailable_quality(reference_failure)
+                else:
+                    checked = self._assess_destination(handoff, run_dir, platform, selected, sources, reviews)
+            except (OSError, ValueError, KeyError, QualityGateFailed) as exc:
+                checked = unavailable_quality(safe_detail(exc))
+            assessments.append(DestinationAssessment(
+                platform=platform, primary=platform == handoff.platforms[0],
+                too_short=platform in too_short, evidence=evidence, assessment=checked,
+            ))
         written = write_quality_report(
             QualityReportInput(
                 run_id=handoff.run_id,
                 sources=sources,
-                script_text=_spoken(_read_json(handoff.script.scripts[handoff.platforms[0]])),
+                script_text=(
+                    earlier_report.get("script_text", "") if handoff.platforms[0] in completed
+                    else _spoken(next(iter(_report_scripts(handoff).values()), {}))
+                ),
                 topic_title=handoff.research.selected_title,
                 preview=handoff.preview,
-                short_detail=self._short_cuts(handoff),
+                short_detail="; ".join(
+                    detail for name in handoff.platforms if name not in completed
+                    if (detail := self._short_cuts(handoff, name))
+                ),
                 destinations=assessments,
             ),
             report_path,
@@ -1126,50 +1250,69 @@ class PipelineOrchestrator:
             passed=report.passed,
             contains_synthetic_media=needs,
             failed=[platform for platform, item in destinations.items() if not item["passed"]],
+            shared_passed=True,
         )
         store.write(handoff)
-        if not report.passed:
+        if not report.passed and (len(handoff.platforms) == 1 or not handoff.quality.failed):
             raise QualityGateFailed("; ".join(item.detail for item in report.blocking_failures()))
         return handoff
 
     def _evaluate(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
-        """Scores every destination's own cut. One that passed and has not changed keeps its result."""
         before = handoff.evaluation
-        folders = {name: _destination_dir(handoff, run_dir / "evaluation", name) for name in handoff.platforms}
-        reports = {name: folder / "report.json" for name, folder in folders.items()}
+        completed = self._completed_destinations(handoff)
+        ready = self._quality_destinations(handoff)
         rubric = self._rubric(handoff)
-        evidence = {name: digest_of([self._evidence(handoff, name), rubric]) for name in handoff.platforms}
-        stages: dict[str, str] = {}
+        reports: dict[str, str] = {}
+        evidence: dict[str, str] = {}
         bindings: dict[str, dict[str, str]] = {}
+        stages: dict[str, str] = {}
+        details: dict[str, str] = {}
+        passed: set[str] = set()
         for platform in handoff.platforms:
-            plan = self._publication(handoff, platform, self.settings.accounts[platform])
-            bindings[platform] = publication_binding(
-                plan, rules_fingerprint(self.catalog.pipeline.quality.model_dump(mode="json"), rubric)
-            )
-            passed = before is not None and platform in before.reports and platform not in before.failed
-            if passed and before.evidence.get(platform) == evidence[platform] and reports[platform].exists():
-                bound = report_binding(
-                    bindings[platform], file_sha256(reports[platform]) if reports[platform].is_file() else ""
+            if platform in completed:
+                if before:
+                    if platform in before.reports:
+                        reports[platform] = before.reports[platform]
+                    if platform in before.evidence:
+                        evidence[platform] = before.evidence[platform]
+                    if platform in before.bindings:
+                        bindings[platform] = before.bindings[platform]
+                passed.add(platform)
+                continue
+            if platform not in ready:
+                continue
+            path = _destination_dir(handoff, run_dir / "evaluation", platform) / "report.json"
+            try:
+                evidence[platform] = digest_of([self._evidence(handoff, platform), rubric])
+                plan = self._publication(handoff, platform, self.settings.accounts[platform])
+                binding = publication_binding(
+                    plan, rules_fingerprint(self.catalog.pipeline.quality.model_dump(mode="json"), rubric)
                 )
-                if before.bindings.get(platform) == bound:
+                if (before and platform in before.reports and platform not in before.failed
+                    and before.evidence.get(platform) == evidence[platform] and path.is_file()
+                    and before.bindings.get(platform) == report_binding(binding, file_sha256(path))):
+                    reports[platform] = str(path)
+                    bindings[platform] = before.bindings[platform]
+                    passed.add(platform)
                     continue
-            report = self._evaluate_destination(handoff, run_dir, platform)
-            if not report.passed:
-                stages[platform] = report.retry_stage or "production"
-        first = folders[handoff.platforms[0]]
+                report = self._evaluate_destination(handoff, run_dir, platform)
+                reports[platform] = str(path)
+                bindings[platform] = report_binding(binding, file_sha256(path) if path.is_file() else "")
+                if report.passed:
+                    passed.add(platform)
+                else:
+                    stages[platform] = report.retry_stage or "production"
+            except (OSError, ValueError, KeyError, QualityGateFailed) as exc:
+                stages[platform] = "production"
+                details[platform] = safe_detail(exc)
+        first = _destination_dir(handoff, run_dir / "evaluation", handoff.platforms[0])
         handoff.evaluation = EvaluationHandoff(
-            report_path=str(first / "report.json"),
-            markdown_path=str(first / "report.md"),
-            passed=not stages,
+            report_path=str(first / "report.json"), markdown_path=str(first / "report.md"),
+            passed=len(passed) == len(handoff.platforms), shared_passed=True,
             retry_stage=min(stages.values(), key=RETRY_ORDER.index, default=""),
-            reports={name: str(path) for name, path in reports.items()},
-            failed=list(stages),
-            retry_stages=stages,
-            evidence=evidence,
-            bindings={
-                name: report_binding(bound, file_sha256(reports[name]) if reports[name].is_file() else "")
-                for name, bound in bindings.items()
-            },
+            reports=reports, failed=list(stages), retry_stages=stages,
+            evidence=evidence, bindings=bindings, failure_details=details,
+            retried=sorted(self._retried_destinations(handoff)), retrying=[],
         )
         if handoff.evaluation.passed:
             handoff.status = "evaluation_complete"
@@ -1222,15 +1365,38 @@ class PipelineOrchestrator:
             dry_run=handoff.dry_run or self.services.dry_run, planned_model=self._planned_llm()
         ).execute(data)
 
-    def _retry_weakest(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
+    def _retried_destinations(self, handoff: HandoffDocument) -> set[str]:
+        evaluation = handoff.evaluation
+        if not evaluation:
+            return set()
+        if evaluation.retried is not None:
+            return set(evaluation.retried)
+        # Older handoffs only recorded a run-wide retry flag.
+        return set(evaluation.failed or handoff.platforms[:1]) if handoff.eval_retried else set()
+
+    def _retry_weakest(
+        self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore, *, destinations: list[str] | None = None
+    ) -> HandoffDocument:
         rubric = self.catalog.evaluation.get("defaults") or {}
         retry = rubric.get("retry") or {}
         if not retry.get("enabled", True) or not handoff.evaluation:
+            if len(handoff.platforms) > 1:
+                return handoff
             raise QualityGateFailed(_eval_failure(handoff))
         budget = self.services.cost_budget
         if budget.spent_usd >= budget.cap_usd:
             raise QualityGateFailed(_eval_failure(handoff) + " Cost cap leaves no room for a retry.")
-        stage = handoff.evaluation.retry_stage or "production"
+        destinations = destinations or [
+            name for name in handoff.evaluation.failed if name not in self._retried_destinations(handoff)
+        ]
+        if not destinations:
+            return handoff
+        stages = handoff.evaluation.retry_stages or dict.fromkeys(
+            destinations, handoff.evaluation.retry_stage or "production"
+        )
+        stage = min((stages.get(name, "production") for name in destinations), key=RETRY_ORDER.index)
+        handoff.evaluation.retried = sorted(self._retried_destinations(handoff) | set(destinations))
+        handoff.evaluation.retrying = destinations
         handoff.eval_retried = True
         # Saved before any work, so a run that is interrupted resumes the retry and not the checks.
         handoff.status = RETRY_FROM[stage]
@@ -1244,7 +1410,8 @@ class PipelineOrchestrator:
         handoff = self._quality(handoff, run_dir, store)
         handoff = self._evaluate(handoff, run_dir, store)
         if not handoff.evaluation or not handoff.evaluation.passed:
-            raise QualityGateFailed(_eval_failure(handoff))
+            if len(handoff.platforms) == 1:
+                raise QualityGateFailed(_eval_failure(handoff))
         store.write(handoff)
         return handoff
 
@@ -1255,10 +1422,13 @@ class PipelineOrchestrator:
         if short:
             raise QualityGateFailed(short)
         receipts_path = run_dir / "publishing" / "receipts.json"
-        scripts = {
-            platform: json.loads(Path(path).read_text(encoding="utf-8"))
-            for platform, path in handoff.script.scripts.items()
-        }
+        scripts = {}
+        for platform, path in handoff.script.scripts.items():
+            try:
+                scripts[platform] = _read_json(path)
+            except (OSError, ValueError):
+                # Publishing will preserve a confirmed receipt or block this destination.
+                continue
         runtime = self.catalog.pipeline.runtime
         self._approved = {}
         recheck = False
@@ -1281,6 +1451,12 @@ class PipelineOrchestrator:
                 dry_run=handoff.dry_run,
                 destination=receipts_path,
                 decide=decide,
+                unavailable={
+                    name: "its reference quality check did not pass" if handoff.script.reference_failures.get(name)
+                    else "its production cut is missing"
+                    for name in handoff.platforms
+                    if name not in handoff.production.cuts or handoff.script.reference_failures.get(name)
+                },
                 synthetic_media={platform: self._synthetic(handoff, platform) for platform in handoff.platforms},
                 review_mode=handoff.review_mode,
                 uploaded=self._uploaded,
@@ -1288,39 +1464,47 @@ class PipelineOrchestrator:
                     send, attempts=runtime.retries, backoff_sec=runtime.retry_backoff_sec, label=label
                 ),
             )
-        except Exception:
+        except BaseException:
             if receipts_path.exists():
                 rows = json.loads(receipts_path.read_text(encoding="utf-8"))
                 handoff.publish = PublishHandoff(
                     receipts_path=str(receipts_path), statuses={row["platform"]: row["status"] for row in rows}
                 )
+            completed = self._completed_destinations(handoff)
             if self._any_uploaded():
                 self._count_post(handoff)
-            if recheck:
-                # Resuming checks again what was refused. A result that still holds is kept.
+            if len(handoff.platforms) > 1:
+                handoff.status = "partially_complete" if completed else "destinations_blocked"
+            elif recheck:
                 handoff.status = "production_complete"
+            store.write(handoff)
             raise
         handoff.publish = PublishHandoff(
             receipts_path=str(receipts_path),
             statuses={receipt.platform_id.value: receipt.status for receipt in receipts},
         )
-        script_payload = scripts[handoff.platforms[0]]
-        spoken = " ".join(beat.get("text", "") for beat in script_payload.get("beats") or [])
-        # The packet shows the first destination's video, so it links only to that one.
-        youtube_url = receipts[0].url or ""
-        write_review_packet(
-            run_dir=run_dir,
-            video_path=Path(handoff.production.cuts[handoff.platforms[0]].video_path),
-            title=str(script_payload.get("title") or (handoff.research.selected_title if handoff.research else "")),
-            script_text=spoken,
-            youtube_url=youtube_url,
-            beat_count=max(len(script_payload.get("beats") or []), 1),
-            duration=float(handoff.production.cuts[handoff.platforms[0]].duration_sec),
+        # A missing historical local copy must not prevent recording another destination.
+        for receipt in receipts:
+            platform = receipt.platform_id.value
+            cut = handoff.production.cuts.get(platform)
+            if not cut or platform not in scripts or not Path(cut.video_path).is_file():
+                continue
+            script_payload = scripts[platform]
+            write_review_packet(
+                run_dir=run_dir,
+                video_path=Path(cut.video_path),
+                title=str(script_payload.get("title") or (handoff.research.selected_title if handoff.research else "")),
+                script_text=_spoken(script_payload),
+                youtube_url=receipt.url or "",
+                beat_count=max(len(script_payload.get("beats") or []), 1),
+                duration=float(cut.duration_sec),
+            )
+            break
+        packs = self._packs(handoff)
+        spent = max(
+            float(_latest_cost(packs).get("spent_usd") or 0.0),
+            float(self.services.cost_budget.spent_usd),
         )
-        spent = 0.0
-        if handoff.assets:
-            packs = self._packs(handoff)
-            spent = float(_latest_cost(packs).get("spent_usd") or packs[0].get("spent_usd") or 0.0)
         write_public_job_summary(
             status="held_for_review" if handoff.review_mode else "publish_complete",
             quality_passed=bool(handoff.quality.passed) if handoff.quality else None,
@@ -1350,11 +1534,10 @@ class PipelineOrchestrator:
         handoff.analytics = AnalyticsHandoff(ledger_path=str(ledger_path))
         experiment = self._record_variant(handoff, run_dir)
         self._write_warehouse(handoff, experiment)
-        if handoff.research and handoff.script:
-            script_payload = json.loads(
-                Path(next(iter(handoff.script.scripts.values()))).read_text(encoding="utf-8")
-            )
-            spoken = " ".join(beat.get("text", "") for beat in script_payload.get("beats") or [])
+        scripts = _report_scripts(handoff)
+        if handoff.research and scripts:
+            script_payload = next(iter(scripts.values()))
+            spoken = _spoken(script_payload)
             self.services.archive.remember(
                 run_id=handoff.run_id,
                 topic_title=handoff.research.selected_title,
@@ -1374,6 +1557,17 @@ class PipelineOrchestrator:
 
 def _read_json(path: str | Path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _report_scripts(handoff: HandoffDocument) -> dict[str, dict]:
+    """Available scripts for human-facing reports, never for publication authorization."""
+    scripts = {}
+    for platform, path in (handoff.script.scripts.items() if handoff.script else []):
+        try:
+            scripts[platform] = _read_json(path)
+        except (OSError, ValueError):
+            continue
+    return scripts
 
 
 def _unique(values: Iterable[str]) -> list[str]:
@@ -1406,8 +1600,12 @@ def _eval_failure(handoff: HandoffDocument) -> str:
     evaluation = handoff.evaluation
     reports = {evaluation.reports.get(name, evaluation.report_path): name for name in reversed(evaluation.failed)}
     failed = [
+        _named(handoff, name, detail) for name, detail in evaluation.failure_details.items()
+    ]
+    failed += [
         _named(handoff, name, item["detail"])
         for path, name in reversed((reports or {evaluation.report_path: handoff.platforms[0]}).items())
+        if Path(path).is_file()
         for item in _read_json(path).get("checks") or []
         if not item.get("passed")
     ]

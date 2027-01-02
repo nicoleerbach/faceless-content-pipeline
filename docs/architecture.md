@@ -398,3 +398,23 @@ any new upload. A confirmed journaled upload still follows the existing
 receipt-recovery path without a second upload. Approval, privacy and account
 checks are revalidated before external actions. Destination-failure isolation
 and publication dispatch are unchanged in this checkpoint.
+
+
+### C2.4 · Destination independence
+
+Quality reports shared completion separately from each destination's result;
+Evaluation runs only for destinations whose own quality evidence passed.
+Publishing remains the sole owner of eligibility, including artifact, account,
+report and current-rule binding. Aggregate failure never authorizes a
+destination, and a pass for one destination cannot authorize another.
+
+Orchestration coordinates independent retries and retains per-destination
+retry state in the handoff. A confirmed upload is recovered from its journal
+and receipt rather than repeated. Runs with remaining work record
+`partially_complete` when at least one upload is confirmed, or
+`destinations_blocked` when none is. Shared inputs must still be available
+and valid for every destination that depends on them. Reporting may omit
+a missing historical local copy; it does not substitute another destination's
+evidence or authorize a new upload. Legacy unbound evidence remains
+fail-closed. No platform-specific orchestration branches or new dependency
+exceptions are introduced.

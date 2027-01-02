@@ -14,6 +14,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from faceless_pipeline.assets.application.sharing import digest_of
 from faceless_pipeline.evaluation.domain.model import EvalCheck, EvaluationReport
 from faceless_pipeline.infrastructure.composition import _earlier_spending
 from faceless_pipeline.infrastructure.llm import MockScriptComposer
@@ -26,7 +27,7 @@ from faceless_pipeline.orchestration.handoff import HandoffStore, QualityHandoff
 from faceless_pipeline.orchestration.orchestrator import PipelineOrchestrator
 from faceless_pipeline.production.application.render_cut import RenderMasterCut
 from faceless_pipeline.production.domain.model import MasterCut
-from faceless_pipeline.shared_kernel.errors import ExternalOperationBlocked, QualityGateFailed, RunPaused
+from faceless_pipeline.shared_kernel.errors import ExternalOperationBlocked, RunPaused
 from faceless_pipeline.shared_kernel.identity import PlatformId
 from faceless_pipeline.shared_kernel.media import Duration, FrameSize
 from test_run_plans import edit
@@ -395,7 +396,14 @@ def test_a_failed_evaluation_remakes_only_that_destination(root, paid, own_words
     evaluated = []
 
     def quality(self, handoff, run_dir, store):
-        handoff.quality = QualityHandoff(report_path="", passed=True)
+        path = run_dir / "quality" / "report.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        destinations = {
+            platform: {"passed": True, "evidence": digest_of(self._evidence(handoff, platform))}
+            for platform in handoff.platforms
+        }
+        path.write_text(json.dumps({"passed": True, "shared_passed": True, "destinations": destinations}))
+        handoff.quality = QualityHandoff(report_path=str(path), passed=True, shared_passed=True)
         return handoff
 
     def evaluate(self, handoff, run_dir, platform):
@@ -428,7 +436,7 @@ def test_spending_known_only_from_a_later_pack_still_counts(tmp_path):
 # Checks
 
 
-def test_a_second_script_that_leaves_its_reference_stops_before_any_assets(root, monkeypatch):
+def test_a_second_script_that_leaves_its_reference_is_marked_for_blocking(root, monkeypatch):
     write = PipelineOrchestrator._script
 
     def reversed_afterwards(self, handoff, run_dir, store):
@@ -438,13 +446,14 @@ def test_a_second_script_that_leaves_its_reference_stops_before_any_assets(root,
         path.write_text(json.dumps({**payload, "beats": payload["beats"][::-1]}), encoding="utf-8")
         return handoff
 
-    def unreachable(*_):
-        raise AssertionError("assets were made")
+    def stop_after_preflight(self, handoff, run_dir, store):
+        assert set(handoff.script.reference_failures) == {TIKTOK}
+        raise RunPaused("reference failure recorded")
 
     monkeypatch.setattr(PipelineOrchestrator, "_script", reversed_afterwards)
-    monkeypatch.setattr(PipelineOrchestrator, "_assets", unreachable)
+    monkeypatch.setattr(PipelineOrchestrator, "_assets", stop_after_preflight)
     edit(root, "channels", {"channels": {"forged_story": {"platforms": [SHORTS, TIKTOK]}}})
-    with pytest.raises(QualityGateFailed, match=f"^{TIKTOK}: "):
+    with pytest.raises(RunPaused, match="reference failure recorded"):
         cli.main(["--channel", "forged_story", "--dry-run", "--root", str(root)])
 
 
