@@ -24,6 +24,8 @@ class GateResult:
     passed: bool
     detail: str
     score: float | None = None
+    # A failure that is only reported, because the run can never be published.
+    blocking: bool = True
 
 
 @dataclass
@@ -41,7 +43,7 @@ class QualityReport:
 
     @property
     def passed(self) -> bool:
-        return all(result.passed for result in self.results)
+        return not self.blocking_failures()
 
     def blocking_failures(self) -> list[GateResult]:
-        return [result for result in self.results if not result.passed]
+        return [result for result in self.results if not result.passed and result.blocking]

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -423,6 +424,12 @@ class OpenAICompatibleClient:
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.model = model
+        # Raises when today's rules do not allow another request.
+        self.before_request: Callable[[], None] | None = None
+
+    def check(self) -> None:
+        if self.before_request:
+            self.before_request()
 
     def complete_json(self, prompt: str, schema: dict[str, Any] | None = None) -> dict[str, Any]:
         payload = {
@@ -439,6 +446,7 @@ class OpenAICompatibleClient:
                 "type": "json_schema",
                 "json_schema": {"name": "script_payload", "schema": schema, "strict": False},
             }
+        self.check()
         response = httpx.post(
             f"{self.base_url}/chat/completions",
             headers={"Authorization": f"Bearer {self.api_key}"},
@@ -447,6 +455,7 @@ class OpenAICompatibleClient:
         )
         if schema is not None and response.status_code >= 400:
             payload["response_format"] = {"type": "json_object"}
+            self.check()
             response = httpx.post(
                 f"{self.base_url}/chat/completions",
                 headers={"Authorization": f"Bearer {self.api_key}"},

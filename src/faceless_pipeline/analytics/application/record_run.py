@@ -51,9 +51,16 @@ class RecordRun:
 def _script_text(handoff: HandoffDocument) -> str:
     if not handoff.script:
         return ""
-    path = Path(next(iter(handoff.script.scripts.values())))
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    return " ".join(beat.get("text", "") for beat in payload.get("beats") or [])
+    for name in handoff.platforms:
+        path = handoff.script.scripts.get(name)
+        if not path:
+            continue
+        try:
+            payload = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        return " ".join(beat.get("text", "") for beat in payload.get("beats") or [])
+    return ""
 
 
 def _sources(handoff: HandoffDocument) -> list[dict]:

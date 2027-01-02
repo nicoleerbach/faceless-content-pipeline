@@ -11,6 +11,7 @@ from faceless_pipeline.infrastructure.vision import MockVisionReviewer
 from faceless_pipeline.production.domain.layout import subject_band, text_band
 from faceless_pipeline.publishing.application.approve import ApprovePublication
 from faceless_pipeline.publishing.application.distribute import DistributeCuts
+from faceless_pipeline.publishing.domain.model import EligibilityDecision
 from faceless_pipeline.quality.domain.visual_gates import (
     SubjectRealismPolicy,
     TextLayoutPolicy,
@@ -136,6 +137,7 @@ def test_approval_uploads_private_then_sets_public(tmp_path, repo_root):
         specs=catalog.platform_specs,
         dry_run=False,
         destination=tmp_path / "receipts.json",
+        decide=EligibilityDecision,
         review_mode=True,
     )
     assert publisher.published_privacy == "private"

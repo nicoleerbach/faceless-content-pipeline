@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class RankingWeights(BaseModel):
@@ -296,6 +296,72 @@ class ChannelSecretsConfig(BaseModel):
     fallback_unprefixed: bool = False
 
 
+PositiveNumber = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+LanguageTag = Annotated[str, Field(pattern=r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")]
+
+
+class StrictConfig(BaseModel):
+    """Refuses unknown keys, so a misspelled limit cannot be silently dropped."""
+
+    model_config = ConfigDict(extra="forbid")
+
+
+class ContentSettingsConfig(StrictConfig):
+    style: str | None = None
+    voice: str | None = None
+    language: LanguageTag | None = None
+    profanity: Literal["none", "mild", "strong"] | None = None
+    target_length_sec: PositiveNumber | None = None
+    target_cost_usd: PositiveNumber | None = None
+
+
+class LengthLimitsConfig(StrictConfig):
+    min_length_sec: PositiveNumber | None = None
+    max_length_sec: PositiveNumber | None = None
+
+
+class ContentLimitsConfig(LengthLimitsConfig):
+    max_cost_usd: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+
+class ContentProfileConfig(StrictConfig):
+    settings: ContentSettingsConfig = Field(default_factory=ContentSettingsConfig)
+    limits: ContentLimitsConfig = Field(default_factory=ContentLimitsConfig)
+
+
+class ContentProfilesFile(StrictConfig):
+    schema_version: str
+    profiles: dict[str, dict[int, ContentProfileConfig]]
+
+
+class PlatformProfileConfig(StrictConfig):
+    platform: str
+    settings: ContentSettingsConfig = Field(default_factory=ContentSettingsConfig)
+    limits: LengthLimitsConfig = Field(default_factory=LengthLimitsConfig)
+
+
+class PlatformProfilesFile(StrictConfig):
+    schema_version: str
+    profiles: dict[str, dict[int, PlatformProfileConfig]]
+
+
+class ProfileSelectionConfig(StrictConfig):
+    id: str
+    version: int = Field(ge=1)
+
+
+class ChannelContentConfig(StrictConfig):
+    profiles: list[ProfileSelectionConfig] = Field(default_factory=list)
+    language: LanguageTag | None = None
+    profanity: Literal["none", "mild", "strong"] | None = None
+    target_length_sec: PositiveNumber | None = None
+    target_cost_usd: PositiveNumber | None = None
+    min_length_sec: PositiveNumber | None = None
+    max_length_sec: PositiveNumber | None = None
+    platform_overrides: dict[str, ContentSettingsConfig] = Field(default_factory=dict)
+    platform_profiles: dict[str, ProfileSelectionConfig] = Field(default_factory=dict)
+
+
 class ChannelConfig(BaseModel):
     enabled: bool = True
     display_name: str
@@ -314,6 +380,7 @@ class ChannelConfig(BaseModel):
     branding: ChannelBrandingConfig
     secrets: ChannelSecretsConfig
     require_approval: bool = True
+    content: ChannelContentConfig = Field(default_factory=ChannelContentConfig)
 
 
 class ChannelsFile(BaseModel):

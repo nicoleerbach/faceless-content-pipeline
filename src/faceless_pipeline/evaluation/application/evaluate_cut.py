@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from faceless_pipeline.evaluation.domain.model import EvalCheck, EvaluationReport
-from faceless_pipeline.evaluation.domain.ports import MediaProbe, ScriptJudge
+from faceless_pipeline.evaluation.domain.ports import MediaProbe, ReferenceFidelity, ScriptJudge, TextSimilarity
 from faceless_pipeline.evaluation.domain.services import (
     CaptionEvalPolicy,
     PacingEvalPolicy,
@@ -14,10 +14,13 @@ from faceless_pipeline.evaluation.domain.services import (
 
 
 class EvaluateCut:
-    def __init__(self, probe: MediaProbe, judge: ScriptJudge, similarity) -> None:
+    def __init__(
+        self, probe: MediaProbe, judge: ScriptJudge, similarity: TextSimilarity, fidelity: ReferenceFidelity
+    ) -> None:
         self.probe = probe
         self.judge = judge
         self.similarity = similarity
+        self.fidelity = fidelity
 
     def execute(
         self,
@@ -67,6 +70,7 @@ class EvaluateCut:
                 reference=reference,
                 similarity=self.similarity,
                 rubric=rubric.get("script") or {},
+                fidelity=self.fidelity,
             )
         )
         spoken = " ".join(str(beat.get("text") or "") for beat in script_payload.get("beats") or [])

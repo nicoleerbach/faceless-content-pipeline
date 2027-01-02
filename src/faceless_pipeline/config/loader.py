@@ -6,14 +6,26 @@ from typing import Any
 
 import yaml
 
-from faceless_pipeline.channels.domain.model import Channel, ChannelSecrets, ChannelSource
+from faceless_pipeline.channels.domain.model import (
+    Channel,
+    ChannelContent,
+    ChannelSecrets,
+    ChannelSource,
+    ContentPreferences,
+    ProfileSelection,
+)
 from faceless_pipeline.config.schemas import (
     ChannelConfig,
+    ChannelContentConfig,
     ChannelsFile,
+    ContentProfileConfig,
+    ContentProfilesFile,
     NicheConfig,
     NichesFile,
     PipelineConfig,
     PlatformAccountConfig,
+    PlatformProfileConfig,
+    PlatformProfilesFile,
     PlatformsFile,
     PlatformSpec,
     PlatformSpecsFile,
@@ -155,6 +167,22 @@ def load_catalog(root: Path | None = None) -> ConfigCatalog:
     )
 
 
+def load_content_profiles(root: Path) -> dict[str, dict[int, ContentProfileConfig]]:
+    """Read the optional profile library. It stays out of load_catalog, which live runs use."""
+    path = root / "configs" / "content_profiles.yaml"
+    if not path.exists():
+        return {}
+    return ContentProfilesFile.model_validate(_read_yaml(path)).profiles
+
+
+def load_platform_profiles(root: Path) -> dict[str, dict[int, PlatformProfileConfig]]:
+    """Read the optional platform profile library, which live runs also never load."""
+    path = root / "configs" / "platform_profiles.yaml"
+    if not path.exists():
+        return {}
+    return PlatformProfilesFile.model_validate(_read_yaml(path)).profiles
+
+
 def _channel_from_config(
     channel_id: str,
     config: ChannelConfig,
@@ -209,4 +237,26 @@ def _channel_from_config(
             fallback_unprefixed=config.secrets.fallback_unprefixed,
         ),
         require_approval=config.require_approval,
+        content=_content_from_config(config.content),
+    )
+
+
+def _content_from_config(config: ChannelContentConfig) -> ChannelContent:
+    return ChannelContent(
+        profiles=tuple(ProfileSelection(profile_id=item.id, version=item.version) for item in config.profiles),
+        preferences=ContentPreferences(
+            language=config.language,
+            profanity=config.profanity,
+            target_length_sec=config.target_length_sec,
+            target_cost_usd=config.target_cost_usd,
+        ),
+        min_length_sec=config.min_length_sec,
+        max_length_sec=config.max_length_sec,
+        platform_overrides=tuple(
+            (platform, ContentPreferences(**item.model_dump())) for platform, item in config.platform_overrides.items()
+        ),
+        platform_profiles=tuple(
+            (platform, ProfileSelection(profile_id=item.id, version=item.version))
+            for platform, item in config.platform_profiles.items()
+        ),
     )

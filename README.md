@@ -128,7 +128,7 @@ Useful flags:
 - `--force` rerun every stage
 - `--live` require LLM and YouTube secrets
 - `--review-mode` hold the video for approval instead of posting
-- `--voice narrator_premium` select the optional ElevenLabs voice
+- `--voice narrator_premium` select the optional ElevenLabs voice. Live runs refuse it when its key is set, because its cost cannot be bounded
 - `--topic baseball` lock the Forged Story run to the queued baseball reference
 
 Without `--live`, missing LLM or YouTube secrets keep the run in dry-run.

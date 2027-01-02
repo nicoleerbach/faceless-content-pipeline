@@ -2,15 +2,17 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 
 import httpx
 
-from faceless_pipeline.publishing.domain.model import PublicationPlan, UploadReceipt
+from faceless_pipeline.infrastructure.operation_journal import OperationJournal
+from faceless_pipeline.infrastructure.upload_once import upload_once
+from faceless_pipeline.publishing.domain.model import PublicationPlan, UploadReceipt, upload_provider
 from faceless_pipeline.shared_kernel.errors import PublishSafetyCheckFailed
 from faceless_pipeline.shared_kernel.identity import PlatformId
 
 YOUTUBE_API = "https://www.googleapis.com/youtube/v3"
+UPLOAD = upload_provider("youtube_shorts")
 
 
 class DryRunPublisher:
@@ -51,7 +53,9 @@ class YoutubePublisher:
         client_secret_env: str = "YOUTUBE_CLIENT_SECRET",
         refresh_token_env: str = "YOUTUBE_REFRESH_TOKEN",
         expected_handle: str = "",
+        journal: OperationJournal | None = None,
     ) -> None:
+        self.journal = journal or OperationJournal()
         self.client_id_env = client_id_env
         self.client_secret_env = client_secret_env
         self.refresh_token_env = refresh_token_env
@@ -65,7 +69,42 @@ class YoutubePublisher:
             client_secret_env=self.client_secret_env,
             refresh_token_env=self.refresh_token_env,
         )
-        channel_id = self._check_channel(token)
+        channel_id = self._check_channel(token, self._handle_for(plan))
+
+        def send(video: bytes, upload_url: str) -> str:
+            uploaded = httpx.put(
+                upload_url,
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "video/mp4"},
+                content=video,
+                timeout=180.0,
+            )
+            uploaded.raise_for_status()
+            return uploaded.json()["id"]
+
+        # Opening a session creates no video. Sending the file does.
+        video_id = upload_once(
+            self.journal, plan, account_id=channel_id, prepare=lambda: self._open_session(token, plan), send=send
+        )
+        self._check_uploaded(token, video_id, plan.privacy, channel_id)
+        return UploadReceipt(
+            platform_id=PlatformId(self.platform_id),
+            status="published",
+            remote_id=video_id,
+            url=f"https://youtube.com/shorts/{video_id}",
+            dry_run=False,
+            detail="Uploaded through the YouTube Data API.",
+        )
+
+    def _handle_for(self, plan: PublicationPlan) -> str:
+        """The handle the sign-in must have. The publication and this channel's setup may not disagree."""
+        planned, expected = plan.account_handle, self.expected_handle
+        if planned and expected and _normalize_handle(planned) != _normalize_handle(expected):
+            raise PublishSafetyCheckFailed(
+                f"Upload stopped before sending: the video is for {planned}, but the channel is now {expected}."
+            )
+        return planned or expected
+
+    def _open_session(self, token: str, plan: PublicationPlan) -> str:
         metadata = {
             "snippet": {
                 "title": plan.title,
@@ -91,27 +130,9 @@ class YoutubePublisher:
             timeout=30.0,
         )
         init.raise_for_status()
-        upload_url = init.headers["Location"]
-        video_bytes = Path(plan.video_path).read_bytes()
-        uploaded = httpx.put(
-            upload_url,
-            headers={"Authorization": f"Bearer {token}", "Content-Type": "video/mp4"},
-            content=video_bytes,
-            timeout=180.0,
-        )
-        uploaded.raise_for_status()
-        video_id = uploaded.json()["id"]
-        self._check_uploaded(token, video_id, plan.privacy, channel_id)
-        return UploadReceipt(
-            platform_id=PlatformId(self.platform_id),
-            status="published",
-            remote_id=video_id,
-            url=f"https://youtube.com/shorts/{video_id}",
-            dry_run=False,
-            detail="Uploaded through the YouTube Data API.",
-        )
+        return init.headers["Location"]
 
-    def _check_channel(self, token: str) -> str:
+    def _check_channel(self, token: str, expected_handle: str) -> str:
         """Before uploading, confirm the OAuth token belongs to exactly the expected channel."""
         response = httpx.get(
             f"{YOUTUBE_API}/channels",
@@ -126,12 +147,12 @@ class YoutubePublisher:
                 f"Upload stopped before sending: the YouTube sign-in reaches {len(channels)} channels, expected one."
             )
         channel = channels[0]
-        if self.expected_handle:
+        if expected_handle:
             actual = str((channel.get("snippet") or {}).get("customUrl") or "")
-            if _normalize_handle(actual) != _normalize_handle(self.expected_handle):
+            if _normalize_handle(actual) != _normalize_handle(expected_handle):
                 raise PublishSafetyCheckFailed(
                     f"Upload stopped before sending: the YouTube sign-in is for {actual or 'an unnamed channel'}, "
-                    f"not {self.expected_handle}."
+                    f"not {expected_handle}."
                 )
         return str(channel.get("id") or "")
 
