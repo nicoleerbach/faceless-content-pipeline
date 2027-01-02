@@ -22,9 +22,7 @@ from faceless_pipeline.infrastructure.provider_choices import (
 )
 from faceless_pipeline.planning.domain.model import CurrentRules
 from faceless_pipeline.planning.domain.resolved import ResolvedPlan, SpeechStep
-
-# Strictest first. An unknown value counts as the loosest.
-PRIVACY = ("private", "unlisted")
+from faceless_pipeline.publishing.domain.eligibility import privacy_rank
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,7 +119,7 @@ def _account(
 
 
 def openness(privacy: str) -> int:
-    return PRIVACY.index(privacy) if privacy in PRIVACY else len(PRIVACY)
+    return privacy_rank(privacy)
 
 
 def settings_from_config(

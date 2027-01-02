@@ -377,5 +377,24 @@ layout measurement, history and vision are supplied through ports. Evaluation's
 scoring and report writing to `EvaluateCut`. The composition root selects
 FFmpeg and offline/live judges; an offline composition cannot construct a live
 judge. Orchestration still translates handoffs, binds evidence, writes handoff
-state, sequences retries and coordinates publication. Publication decisions
-are not extracted until C2.3.
+state, sequences retries and coordinates publication. C2.3 extracts publication decisions below.
+
+
+### C2.3 · Publishing eligibility and evidence
+
+Publishing's domain owns the pure eligibility, evidence-binding and privacy
+rules. Its application reads artifacts and opens a fresh rules snapshot through
+ports. The filesystem/config adapter re-reads current configuration and uses
+the planner to resolve the stricter saved/current requirements. Composition
+wires these adapters. The orchestrator translates only the needed handoff fields
+into a destination-specific request and retains handoff state and retry
+coordination; the domain never receives a handoff.
+
+A quality pass must match the current cut, pack, script and platform spec.
+Evaluation must additionally match the current rubric, destination, account,
+metadata and report digest. A legacy single-destination report without those
+bindings is no longer sufficient: the decision requests fresh checks before
+any new upload. A confirmed journaled upload still follows the existing
+receipt-recovery path without a second upload. Approval, privacy and account
+checks are revalidated before external actions. Destination-failure isolation
+and publication dispatch are unchanged in this checkpoint.

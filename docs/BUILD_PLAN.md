@@ -1,6 +1,6 @@
 # Reusable video pipeline · local build ledger
 
-**Status — C0–C2 committed through 7ae7e48. Phase 1.1 is in progress. C3 not started.** See the latest C2.2 checkpoint and tracked open items.
+**Status — C0–C2 committed through 7ae7e48. Phase 1.1 is in progress. C3 not started.** See the latest C2.3 checkpoint and tracked open items.
 
 ## Working agreement
 
@@ -603,7 +603,7 @@ providers. Complete and locally commit one verified checkpoint at a time.
 - [x] **C2.2 · Quality and Evaluation extraction.** Move per-destination
   assessment and evaluation execution to their owning applications; compose
   adapters at the root. Preserve policies, evidence, retries and results.
-- [ ] **C2.3 · Publishing eligibility extraction.** Move eligibility and evidence
+- [x] **C2.3 · Publishing eligibility extraction.** Move eligibility and evidence
   validation into Publishing, separate pure decisions from coordination, use
   ports for config and artifacts, and preserve revalidation, approval,
   journaling and replay protection. Revalidate unbound legacy evidence.
@@ -682,3 +682,42 @@ C2.5; live-provider behavior was not exercised.
 
 **Next action.** Stop for C2.2 review. C2.3 is the next checkpoint only after
 approval. Re-read this ledger and the architecture guide on resume.
+
+## C2.3 checkpoint · 2027-01-01
+
+**Scope.** Publishing owns eligibility, current-rule validation, evidence
+binding, privacy ordering and the upload-target/dry-run guard. The application
+coordinates artifact and fresh-config reads through ports; composition wires
+the local filesystem and planner/config adapters. Orchestration translates
+handoffs to narrow requests, applies refreshed minimums and coordinates
+execution. The journal, upload-once and receipt recovery paths are unchanged.
+C2.4 destination-failure isolation and C3 have not started.
+
+**Intentional behavior change.** C2.2 could accept a single-destination legacy
+pass without evidence or account/report bindings. Such a pass now blocks the
+upload and marks the run for fresh quality/evaluation checks on resume.
+Multi-destination legacy reports cannot authorize a destination either.
+A confirmed journaled upload is still recovered without sending it again.
+
+**Size.** `orchestrator.py`: 1,437 → 1,414 lines (−23). Eligibility, evidence
+and current-rule decisions moved to Publishing; the remaining mapping is
+handoff coordination.
+
+| Verification | Result |
+|---|---|
+| Relevant resume, redaction, offline, architecture and destination regressions, pinned Python 3.12 / OS network denied | 187 passed, 3 existing pytest warnings |
+| Final resume/redaction/offline selection | 154 passed |
+| Final upload guard, safety, architecture and legacy regression selection | 63 passed |
+| Publishing matrix, fake publishers and direct C2.2 decision comparison | 80 passed; 330 decisions identical, 3 intentional legacy refusals |
+| Genuine pre-plan serialized handoffs with new fields absent | 2 passed, single and multiple destinations; rechecked before upload |
+| Ruff 0.17.8, full src/tests vs C2.2 | 0 before, 0 after |
+
+The characterization doubles now write valid per-destination evidence;
+separate tests remove the newer fields entirely to exercise the actual old
+schema. Changed artifacts, stale approval/privacy/account rules, missing
+evidence, dry runs and completed uploads are covered. No live provider,
+publishing, paid calls, push or merge occurred. Full-suite verification remains
+C2.5.
+
+**Next action.** Stop for C2.3 review. C2.4 requires separate approval and
+acceptance criteria; do not start it here.

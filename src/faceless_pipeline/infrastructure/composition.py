@@ -52,6 +52,7 @@ from faceless_pipeline.infrastructure.llm import (
 from faceless_pipeline.infrastructure.media_probe import FfmpegMediaProbe
 from faceless_pipeline.infrastructure.music import LibraryMusicCatalog
 from faceless_pipeline.infrastructure.operation_journal import OperationJournal
+from faceless_pipeline.infrastructure.publication_checks import ConfiguredPublicationRules, LocalPublicationArtifacts
 from faceless_pipeline.infrastructure.quality_media import FfmpegQualityFrames
 from faceless_pipeline.infrastructure.reference_stories import YamlReferenceStoryLibrary
 from faceless_pipeline.infrastructure.research_sources import (
@@ -83,6 +84,7 @@ from faceless_pipeline.infrastructure.youtube import (
 )
 from faceless_pipeline.production.application.render_cut import RenderMasterCut
 from faceless_pipeline.publishing.application.distribute import DistributeCuts
+from faceless_pipeline.publishing.application.eligibility import PublicationEligibility
 from faceless_pipeline.quality.application.assess_destination import AssessDestination
 from faceless_pipeline.quality.application.assess_reference import AssessReference
 from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
@@ -93,6 +95,10 @@ from faceless_pipeline.shared_kernel.errors import ExternalOperationBlocked
 
 class EvaluationFactory(Protocol):
     def __call__(self, *, dry_run: bool, planned_model: str | None) -> EvaluateDestination: ...
+
+
+class PublicationFactory(Protocol):
+    def __call__(self, settings: RunSettings, recorded: dict) -> PublicationEligibility: ...
 
 
 @dataclass
@@ -114,6 +120,7 @@ class PipelineServices:
     assess_reference: AssessReference
     assess_destination: AssessDestination
     evaluate_destination: EvaluationFactory
+    publication_for: PublicationFactory
     # Builds the voices of one destination from its planned route. In a dry run it can build only the mock.
     synthesizer: Callable[..., FallbackSpeechSynthesizer]
     vision: LlmVisionReviewer | MockVisionReviewer | None = None
@@ -326,6 +333,17 @@ def build_services(
         cut = EvaluateCut(FfmpegMediaProbe(), judge, similarity, fidelity)
         return EvaluateDestination(cut, FfmpegEvaluationMedia())
 
+    planner = RunPlanner(
+        catalog, locks, llm_model=llm.model if llm else None,
+        llm_address=llm.base_url if llm else None,
+        higgsfield_model=None if dry_run else higgsfield_video_model(),
+    )
+
+    def publication_for(settings: RunSettings, recorded: dict) -> PublicationEligibility:
+        return PublicationEligibility(
+            LocalPublicationArtifacts(), ConfiguredPublicationRules(root, planner, settings, recorded)
+        )
+
     return PipelineServices(
         catalog=catalog,
         discover=_discover(
@@ -370,13 +388,8 @@ def build_services(
         assess_destination=assess_destination,
         evaluate_destination=evaluation_for,
         synthesizer=offline_synthesizer if dry_run else synthesizer_for_route,
-        planner=RunPlanner(
-            catalog,
-            locks,
-            llm_model=llm.model if llm else None,
-            llm_address=llm.base_url if llm else None,
-            higgsfield_model=None if dry_run else higgsfield_video_model(),
-        ),
+        planner=planner,
+        publication_for=publication_for,
         vision=vision,
     )
 

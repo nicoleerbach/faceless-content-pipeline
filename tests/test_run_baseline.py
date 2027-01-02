@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from faceless_pipeline.assets.application.sharing import digest_of, file_sha256
 from faceless_pipeline.infrastructure.composition import build_services
 from faceless_pipeline.interfaces import cli
 from faceless_pipeline.orchestration import retry
@@ -27,6 +28,7 @@ from faceless_pipeline.orchestration.handoff import (
     QualityHandoff,
 )
 from faceless_pipeline.orchestration.orchestrator import PipelineOrchestrator
+from faceless_pipeline.publishing.application.binding import publication_binding, report_binding, rules_fingerprint
 from faceless_pipeline.shared_kernel.errors import QualityGateFailed, ResumeRefused
 
 STAGES = [
@@ -71,14 +73,33 @@ def calls(workspace, tmp_path, monkeypatch) -> list[str]:
         return handoff
 
     def quality(self, handoff, run_dir, store):
-        report = _write(run_dir / "quality" / "report.json", {"passed": True, "results": []})
+        destinations = {
+            platform: {"passed": True, "evidence": digest_of(self._evidence(handoff, platform))}
+            for platform in handoff.platforms
+        }
+        report = _write(run_dir / "quality" / "report.json", {
+            "passed": True, "results": [], "destinations": destinations,
+        })
         handoff.quality = QualityHandoff(report_path=report, passed=True)
         store.write(handoff)
         return handoff
 
     def evaluate(self, handoff, run_dir, store):
-        report = _write(run_dir / "evaluation" / "report.json", {"passed": True, "checks": []})
-        handoff.evaluation = EvaluationHandoff(report_path=report, markdown_path="", passed=True)
+        reports, evidence, bindings = {}, {}, {}
+        rubric = self._rubric(handoff)
+        rules = rules_fingerprint(self.catalog.pipeline.quality.model_dump(mode="json"), rubric)
+        for platform in handoff.platforms:
+            folder = run_dir / "evaluation"
+            if platform != handoff.platforms[0]:
+                folder /= platform
+            reports[platform] = _write(folder / "report.json", {"passed": True, "checks": []})
+            evidence[platform] = digest_of([self._evidence(handoff, platform), rubric])
+            plan = self._publication(handoff, platform, self.settings.accounts[platform])
+            bindings[platform] = report_binding(publication_binding(plan, rules), file_sha256(Path(reports[platform])))
+        handoff.evaluation = EvaluationHandoff(
+            report_path=reports[handoff.platforms[0]], markdown_path="", passed=True,
+            reports=reports, evidence=evidence, bindings=bindings,
+        )
         handoff.status = "evaluation_complete"
         store.write(handoff)
         return handoff

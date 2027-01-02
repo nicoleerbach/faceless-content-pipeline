@@ -18,7 +18,7 @@ from faceless_pipeline.evaluation.domain.model import EvaluationReport
 from faceless_pipeline.infrastructure.composition import PipelineServices
 from faceless_pipeline.infrastructure.review_packet import write_public_job_summary, write_review_packet
 from faceless_pipeline.infrastructure.run_lock import RunLock
-from faceless_pipeline.infrastructure.run_settings import RunSettings, openness
+from faceless_pipeline.infrastructure.run_settings import RunSettings
 from faceless_pipeline.infrastructure.style_locks import JsonStyleLockStore
 from faceless_pipeline.orchestration.handoff import (
     AnalyticsHandoff,
@@ -35,7 +35,16 @@ from faceless_pipeline.orchestration.handoff import (
     ScriptHandoff,
 )
 from faceless_pipeline.orchestration.retry import with_retries
-from faceless_pipeline.publishing.application.acl import plan_from_cut
+from faceless_pipeline.publishing.application.acl import PublicationFormatLimits, plan_from_cut
+from faceless_pipeline.publishing.application.binding import publication_binding, report_binding, rules_fingerprint
+from faceless_pipeline.publishing.application.eligibility import (
+    ArtifactEvidence,
+    EligibilityInput,
+    EvaluationEvidence,
+    PublicationDraft,
+    PublicationEligibility,
+    QualityEvidence,
+)
 from faceless_pipeline.publishing.domain.model import (
     UPLOAD_SUFFIX,
     EligibilityDecision,
@@ -908,15 +917,15 @@ class PipelineOrchestrator:
                 f"Stopped before {provider}: ${budget.spent_usd:.2f} spent plus ${amount_usd:.4f} "
                 f"is over the ${budget.cap_usd:.2f} cap"
             )
-        if not provider.endswith(UPLOAD_SUFFIX):
+        target = PublicationEligibility.upload_target(provider, handoff.platforms, handoff.dry_run)
+        if not target.is_upload:
             return
-        platform = next((name for name in handoff.platforms if upload_provider(name) == provider), None)
-        if platform is None:
-            raise RunPaused(f"Stopped before {provider}: it is not a destination of this run")
-        if handoff.dry_run:
-            raise RunPaused("Stopped before the upload: a dry run is never uploaded")
+        if target.refusal:
+            raise RunPaused(target.refusal)
+        assert target.platform is not None
+        platform = target.platform
         plan = self._approved.get(platform) or self._publication(handoff, platform, self.settings.accounts[platform])
-        decision = self._eligibility(handoff, plan)
+        decision = self._publication_decision(handoff, plan)
         if not decision.eligible:
             raise RunPaused(f"Stopped before the upload: {'; '.join(decision.reasons)}")
 
@@ -937,106 +946,71 @@ class PipelineOrchestrator:
             held_for_review=handoff.review_mode,
         )
 
+    def _publishing(self, handoff: HandoffDocument) -> PublicationEligibility:
+        # The legacy planner needs only these execution choices, not the handoff or artifacts.
+        recorded = {
+            "niche": handoff.niche,
+            "channel": handoff.channel,
+            "style": handoff.style,
+            "voice": handoff.voice,
+            "cost_mode": handoff.cost_mode,
+            "dry_run": handoff.dry_run,
+            "target_length_sec": handoff.target_length_sec,
+        }
+        return self.services.publication_for(self.settings, recorded)
+
     def _synthetic(self, handoff: HandoffDocument, platform: str) -> bool:
-        """This destination's own need for an AI disclosure, or the run's when its own is not recorded."""
-        if not handoff.quality:
-            return False
-        try:
-            own = (_read_json(handoff.quality.report_path).get("destinations") or {}).get(platform) or {}
-        except (OSError, ValueError):
-            own = {}
-        return bool(own.get("contains_synthetic_media", handoff.quality.contains_synthetic_media))
+        quality = handoff.quality
+        return self._publishing(handoff).synthetic_for(
+            Path(quality.report_path) if quality else None,
+            platform,
+            quality.contains_synthetic_media if quality else False,
+        )
 
-    def _binding(
-        self, handoff: HandoffDocument, platform: str, plan: PublicationPlan, catalog: ConfigCatalog
-    ) -> dict[str, str]:
-        """What a passed evaluation stands for. It authorizes nothing else."""
-        rules = [catalog.pipeline.quality.model_dump(mode="json"), self._rubric(handoff, catalog)]
-        return {**plan.identity(), "rules_sha256": digest_of(rules)}
-
-    def _eligibility(self, handoff: HandoffDocument, plan: PublicationPlan) -> EligibilityDecision:
-        """Decides about one destination, from its own evidence and config read again now."""
+    def _publication_decision(self, handoff: HandoffDocument, plan: PublicationPlan) -> EligibilityDecision:
+        assert handoff.production is not None and handoff.script is not None and handoff.assets is not None
         platform = plan.platform_id.value
-        evidence: list[str] = []
-        rules: list[str] = []
-        try:
-            catalog = load_catalog(self.root)
-            try:
-                evidence = self._evidence_problems(handoff, plan, catalog)
-            except (OSError, ValueError, KeyError, AttributeError) as exc:
-                evidence = [f"its checks are unreadable ({type(exc).__name__})"]
-            if not handoff.dry_run:
-                rules = self._rule_problems(handoff, platform, plan, catalog)
-        except Exception as exc:  # noqa: BLE001 - rules that cannot be confirmed do not allow anything
-            rules = [scrub_text(f"today's rules could not be confirmed: {exc}")]
-        return EligibilityDecision(plan, (*evidence, *rules), recheck=bool(evidence))
-
-    def _evidence_problems(
-        self, handoff: HandoffDocument, plan: PublicationPlan, catalog: ConfigCatalog
-    ) -> list[str]:
-        platform, quality, evaluation = plan.platform_id.value, handoff.quality, handoff.evaluation
-        if not quality or not evaluation:
-            return ["it has no finished checks"]
-        # The only report of an older run with one destination can only be about that destination.
-        sole = len(handoff.platforms) == 1 and not evaluation.bindings
-        looked_at = self._evidence(handoff, platform)
-        problems: list[str] = []
-        checks = _read_json(quality.report_path)
-        own = (checks.get("destinations") or {}).get(platform) or (checks if sole else None)
-        if own is None:
-            problems.append("it has no quality result of its own")
-        elif own.get("passed") is not True or not quality.passed or platform in quality.failed:
-            problems.append("its quality checks did not pass")
-        elif own.get("evidence") != digest_of(looked_at) and not (sole and "evidence" not in own):
-            problems.append("its quality result is for an earlier version")
-        path = evaluation.reports.get(platform) or (evaluation.report_path if sole else "")
-        if not path or not Path(path).is_file():
-            return [*problems, "it has no evaluation of its own"]
-        if _read_json(path).get("passed") is not True or not evaluation.passed or platform in evaluation.failed:
-            return [*problems, "its evaluation did not pass"]
-        rubric = self._rubric(handoff, catalog)
-        if evaluation.evidence and evaluation.evidence.get(platform) != digest_of([looked_at, rubric]):
-            problems.append("its evaluation is for an earlier version")
-        if not sole:
-            now = _with_report(self._binding(handoff, platform, plan, catalog), Path(path))
-            bound = evaluation.bindings.get(platform) or {}
-            changed = [name.removesuffix("_sha256") for name, value in now.items() if bound.get(name) != value]
-            if changed:
-                problems.append(f"its evaluation does not cover the current {', '.join(changed)}")
-        return problems
-
-    def _rule_problems(
-        self, handoff: HandoffDocument, platform: str, plan: PublicationPlan, catalog: ConfigCatalog
-    ) -> list[str]:
-        problems = []
-        planner, recorded = self.services.planner, handoff.to_json()
-        rules = planner.rules_now(catalog, self.settings, recorded)
-        account = planner.accounts_now(catalog, self.settings, recorded)[platform]
-        channel = catalog.channel(handoff.channel) if handoff.channel else None
-        if rules.require_approval and not handoff.review_mode:
-            problems.append("the channel now requires approval. Resume to upload it held")
-        self.settings = replace(self.settings, min_length_sec=dict(rules.min_length_sec))
-        short = self._short_cuts(handoff, platform)
-        if short:
-            problems.append(short)
-        if not account.enabled:
-            problems.append("its account is disabled")
-        # The saved label would hide that config now names another account.
-        current = catalog.account(platform)
-        if (current.publisher, current.channel_label) != (account.publisher, account.channel_label):
-            problems.append("its configured account changed")
-        if not plan.account_handle:
-            problems.append("its account has no handle to confirm")
-        elif channel and channel.handle and channel.handle != plan.account_handle:
-            problems.append(f"it is for {plan.account_handle}, but the channel is now {channel.handle}")
-        now = self._publication(handoff, platform, account)
-        changed = plan.differs_from(now.identity())
-        if changed:
-            names = ", ".join(name.removesuffix("_sha256") for name in changed)
-            problems.append(f"it no longer has the current {names}")
-        if openness(plan.privacy) > openness(now.privacy):
-            problems.append(f"it would be {plan.privacy}, but only {now.privacy} is allowed now")
-        return problems
+        quality, evaluation = handoff.quality, handoff.evaluation
+        legacy_single = len(handoff.platforms) == 1 and bool(evaluation is not None and not evaluation.bindings)
+        evaluation_path = (
+            evaluation.reports.get(platform) or (evaluation.report_path if legacy_single else "")
+        ) if evaluation else ""
+        spec = self.settings.specs[platform]
+        cut = handoff.production.cuts[platform]
+        draft = PublicationDraft(
+            platform=platform,
+            video_path=Path(cut.video_path),
+            script_path=Path(handoff.script.scripts[platform]),
+            spec=PublicationFormatLimits(spec.hashtag_limit, spec.title_max_chars, spec.description_max_chars),
+            dry_run=handoff.dry_run,
+            synthetic=self._synthetic(handoff, platform),
+            held_for_review=handoff.review_mode,
+            duration_sec=cut.duration_sec,
+        )
+        quality_ref = (
+            QualityEvidence(Path(quality.report_path), quality.passed, platform in quality.failed) if quality else None
+        )
+        evaluation_ref = EvaluationEvidence(
+            Path(evaluation_path) if evaluation_path else None,
+            evaluation.passed,
+            platform in evaluation.failed,
+            evaluation.evidence.get(platform),
+            evaluation.bindings.get(platform) or {},
+            legacy_single,
+        ) if evaluation else None
+        artifacts = ArtifactEvidence(
+            video=draft.video_path,
+            pack=Path(handoff.assets.pack_for(platform)),
+            script=draft.script_path,
+            legacy_script=Path(handoff.script.scripts[handoff.platforms[0]]),
+            spec=spec.model_dump(mode="json"),
+            quality=quality_ref,
+            evaluation=evaluation_ref,
+        )
+        result = self._publishing(handoff).assess(EligibilityInput(plan, draft, artifacts))
+        if result.min_length_sec is not None:
+            self.settings = replace(self.settings, min_length_sec=result.min_length_sec)
+        return result.decision
 
     def _enforce_cadence(self, handoff: HandoffDocument, catalog: ConfigCatalog | None = None) -> None:
         # A video that is already up needs its records finished, not another slot.
@@ -1169,10 +1143,15 @@ class PipelineOrchestrator:
         bindings: dict[str, dict[str, str]] = {}
         for platform in handoff.platforms:
             plan = self._publication(handoff, platform, self.settings.accounts[platform])
-            bindings[platform] = self._binding(handoff, platform, plan, self.catalog)
+            bindings[platform] = publication_binding(
+                plan, rules_fingerprint(self.catalog.pipeline.quality.model_dump(mode="json"), rubric)
+            )
             passed = before is not None and platform in before.reports and platform not in before.failed
             if passed and before.evidence.get(platform) == evidence[platform] and reports[platform].exists():
-                if before.bindings.get(platform) == _with_report(bindings[platform], reports[platform]):
+                bound = report_binding(
+                    bindings[platform], file_sha256(reports[platform]) if reports[platform].is_file() else ""
+                )
+                if before.bindings.get(platform) == bound:
                     continue
             report = self._evaluate_destination(handoff, run_dir, platform)
             if not report.passed:
@@ -1187,7 +1166,10 @@ class PipelineOrchestrator:
             failed=list(stages),
             retry_stages=stages,
             evidence=evidence,
-            bindings={name: _with_report(bound, reports[name]) for name, bound in bindings.items()},
+            bindings={
+                name: report_binding(bound, file_sha256(reports[name]) if reports[name].is_file() else "")
+                for name, bound in bindings.items()
+            },
         )
         if handoff.evaluation.passed:
             handoff.status = "evaluation_complete"
@@ -1283,7 +1265,7 @@ class PipelineOrchestrator:
 
         def decide(plan: PublicationPlan) -> EligibilityDecision:
             nonlocal recheck
-            decision = self._eligibility(handoff, plan)
+            decision = self._publication_decision(handoff, plan)
             recheck = recheck or decision.recheck
             if decision.eligible:
                 self._approved[plan.platform_id.value] = plan
@@ -1392,11 +1374,6 @@ class PipelineOrchestrator:
 
 def _read_json(path: str | Path) -> dict:
     return json.loads(Path(path).read_text(encoding="utf-8"))
-
-
-def _with_report(binding: dict[str, str], report: Path) -> dict[str, str]:
-    """Without its report a result has no digest, and then it authorizes nothing."""
-    return {**binding, "report_sha256": file_sha256(report) if report.is_file() else ""}
 
 
 def _unique(values: Iterable[str]) -> list[str]:

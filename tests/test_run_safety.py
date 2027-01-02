@@ -327,4 +327,7 @@ def test_a_legacy_dry_run_below_a_declared_floor_becomes_a_preview(workspace, ca
     store = begin(workspace, calls, "evaluation_complete")
     make_legacy(store)
     declare_61(workspace)
+    # The changed platform spec invalidates the earlier bound checks, even for a dry run.
+    with pytest.raises(RunPaused, match="earlier version"):
+        resume(workspace, store)
     assert resume(workspace, store).preview is True

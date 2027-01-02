@@ -522,13 +522,15 @@ def legacy(store, platforms=None):
     make_legacy(store, status="evaluation_complete", publish=None, evaluation=evaluation, **(platforms or {}))
 
 
-def test_an_older_run_with_one_destination_is_published_on_its_one_report(world):
+def test_an_older_run_with_one_destination_is_rechecked_before_publishing(world):
     store = run(world, "--platforms", SHORTS)
     legacy(store)
     world.sent.clear()
     world.evaluated.clear()
+    again(world, store, error=RunPaused, match="earlier version")
+    assert (world.uploads(), world.evaluated, store.read().status) == ([], [], "production_complete")
     again(world, store)
-    assert (world.uploads(), world.evaluated, store.read().status) == ([SHORTS], [], "logged")
+    assert (world.uploads(), world.evaluated, store.read().status) == ([SHORTS], [SHORTS], "logged")
     assert rows(store)[SHORTS]["remote_id"] == f"{SHORTS}-video"
 
 
@@ -622,3 +624,49 @@ def test_a_receipt_is_not_explained_by_the_other_destinations_upload(world):
     world.sent.clear()
     again(world, store, error=ExternalOperationBlocked, match="already show an upload")
     assert world.sent == []
+
+
+def test_completed_upload_is_not_repeated_when_legacy_checks_are_unbound(world):
+    store = run(world, "--platforms", SHORTS)
+    rewind(store, "evaluation_complete")
+    handoff = store.read()
+    _edit_json(handoff.quality.report_path, lambda payload: payload.pop("destinations"))
+    handoff.evaluation.reports.clear()
+    handoff.evaluation.evidence.clear()
+    handoff.evaluation.bindings.clear()
+    store.write(handoff)
+    world.sent.clear()
+    world.asked.clear()
+    again(world, store)
+    assert world.sent == world.asked == []
+    assert rows(store)[SHORTS]["remote_id"] == f"{SHORTS}-video"
+
+
+@pytest.mark.parametrize("platforms", [(SHORTS,), (SHORTS, TIKTOK)], ids=["single", "multiple"])
+def test_pre_plan_serialized_handoffs_are_rechecked_before_upload(world, platforms):
+    # Match the actual C2 base schema: newer keys are absent, not empty defaults.
+    if len(platforms) > 1:
+        account_rule(channel_handle=HANDLE)(world.root, TIKTOK)
+    store = run(world, "--platforms", SHORTS) if len(platforms) == 1 else run(world)
+    legacy(store)
+    payload = json.loads(store.path.read_text())
+    for key in ("plan", "preview"):
+        payload.pop(key, None)
+    payload["assets"].pop("packs", None)
+    for cut in payload["production"]["cuts"].values():
+        cut.pop("pack_sha256", None)
+    payload["quality"].pop("failed", None)
+    for key in ("reports", "failed", "retry_stages", "evidence", "bindings"):
+        payload["evaluation"].pop(key, None)
+    store.path.write_text(json.dumps(payload))
+    assert "plan" not in payload and "bindings" not in payload["evaluation"]
+    world.sent.clear()
+    world.evaluated.clear()
+    error = RunPaused if len(platforms) == 1 else PublishIncomplete
+    reason = "earlier version" if len(platforms) == 1 else "no quality result of its own"
+    again(world, store, error=error, match=reason)
+    assert world.uploads() == [] and world.evaluated == []
+    again(world, store)
+    assert world.evaluated == list(platforms)
+    assert world.uploads() == list(platforms)
+    assert store.read().status == "logged"
