@@ -27,7 +27,7 @@ from faceless_pipeline.orchestration.handoff import (
     QualityHandoff,
 )
 from faceless_pipeline.orchestration.orchestrator import PipelineOrchestrator
-from faceless_pipeline.shared_kernel.errors import QualityGateFailed
+from faceless_pipeline.shared_kernel.errors import QualityGateFailed, ResumeRefused
 
 STAGES = [
     "_research",
@@ -178,7 +178,8 @@ def test_stage_failure_is_retried_then_recorded_and_raised(workspace, calls, mon
     assert calls == ["_research", "broken", "broken", "broken"]
     handoff = _only_run(workspace).read()
     assert handoff.status == "failed"
-    assert handoff.errors == ["script provider down"]
+    # Its own words could quote a key or an address, so only the kind of error is saved.
+    assert handoff.errors == ["RuntimeError"]
     assert Path(handoff.research.brief_path).exists()
     assert handoff.publish is None
 
@@ -213,7 +214,7 @@ def test_gap_resume_id_is_ignored_when_count_is_above_one(workspace, calls):
     assert store.read().status == "assets_complete"
 
 
-def test_gap_resume_bypasses_the_daily_cadence_limit(workspace, calls):
+def test_resume_obeys_the_daily_cadence_limit(workspace, calls):
     orchestrator = _orchestrator(workspace)
     orchestrator.catalog.pipeline.cadence.apply_to_dry_run = True
     orchestrator.services.cadence.count_for_day = lambda day, channel_id="": 2
@@ -223,21 +224,33 @@ def test_gap_resume_bypasses_the_daily_cadence_limit(workspace, calls):
     blocked = _only_run(workspace).read()
     assert (blocked.status, calls) == ("created", [])
 
+    with pytest.raises(QualityGateFailed, match="Daily cap"):
+        orchestrator.run(**request, resume_run_id=blocked.run_id)
+    assert (_only_run(workspace).read(), calls) == (blocked, [])
+
+    orchestrator.services.cadence.count_for_day = lambda day, channel_id="": 1
     orchestrator.run(**request, resume_run_id=blocked.run_id)
     assert calls == STAGES
 
 
-def test_gap_resume_forgets_prior_spend_and_uses_the_current_cap(workspace, calls, monkeypatch):
+def test_resume_keeps_prior_spend_and_the_stricter_cap(workspace, calls, monkeypatch):
     store = _finished_run(workspace, calls, "script_complete")
     pack = json.loads(Path(store.read().assets.pack_path).read_text(encoding="utf-8"))
     assert pack["cost"]["spent_usd"] == 1.40
+    for current, cap in ((9.00, 1.50), (1.45, 1.45)):
+        _edit_forged_story(workspace, cost_cap_usd=current)
+        _reset_status(store, "script_complete")
+        request = _capture_asset_request(monkeypatch, _orchestrator(workspace), store.read().run_id)
+        assert (request["cost_budget"].spent_usd, request["cost_budget"].cap_usd) == (1.40, cap)
+
     _edit_forged_story(workspace, cost_cap_usd=0.25)
-    request = _capture_asset_request(monkeypatch, _orchestrator(workspace), store.read().run_id)
-    assert request["cost_budget"].spent_usd == 0.0
-    assert request["cost_budget"].cap_usd == 0.25
+    _reset_status(store, "script_complete")
+    with pytest.raises(ResumeRefused, match=r"spent \$1.40, over its \$0.25 cap"):
+        _run(workspace, resume_run_id=store.read().run_id)
+    assert store.read().status == "script_complete"
 
 
-def test_gap_live_resume_of_a_dry_run_can_use_paid_visuals(workspace, calls, monkeypatch):
+def test_a_dry_run_cannot_resume_live(workspace, calls, monkeypatch):
     store = _finished_run(workspace, calls, "script_complete")
     assert store.read().dry_run is True
     dry = _capture_asset_request(monkeypatch, _orchestrator(workspace), store.read().run_id)
@@ -246,30 +259,33 @@ def test_gap_live_resume_of_a_dry_run_can_use_paid_visuals(workspace, calls, mon
     _reset_status(store, "script_complete")
     live = _orchestrator(workspace)
     live.services.dry_run = False
-    request = _capture_asset_request(monkeypatch, live, store.read().run_id)
-    assert "grok_imagine" in request["fallback_chain"]
+    calls.clear()
+    with pytest.raises(ResumeRefused, match="--dry-run"):
+        live.run(niche_id="object_origins", platforms=["youtube_shorts"], count=1, resume_run_id=store.read().run_id)
+    assert (calls, store.read().status) == ([], "script_complete")
     assert store.read().dry_run is True
 
 
-def test_gap_resume_under_another_channel_uses_that_channels_budget(workspace, calls, monkeypatch):
+def test_a_run_cannot_resume_under_another_channel(workspace, calls):
     store = _finished_run(workspace, calls, "script_complete")
+    before = store.read()
     services = build_services(workspace, dry_run=True, niche_id="curious_facts", channel_id="curious_desk")
-    request = _capture_asset_request(
-        monkeypatch,
-        PipelineOrchestrator(services, workspace),
-        store.read().run_id,
-        niche_id="curious_facts",
-        channel_id="curious_desk",
-    )
-    assert store.read().channel == "forged_story"
-    assert request["cost_budget"].cap_usd == 0.50
+    with pytest.raises(ResumeRefused, match="forged_story, not curious_desk"):
+        PipelineOrchestrator(services, workspace).run(
+            niche_id="curious_facts",
+            platforms=["youtube_shorts"],
+            count=1,
+            resume_run_id=before.run_id,
+            channel_id="curious_desk",
+        )
+    assert (calls, store.read()) == ([], before)
 
 
 class _Captured(Exception):
     retryable = False
 
 
-def _capture_asset_request(monkeypatch, orchestrator, run_id, niche_id="object_origins", channel_id=None) -> dict:
+def _capture_asset_request(monkeypatch, orchestrator, run_id) -> dict:
     """Resume into the real asset stage and return what it asks the sourcing service for."""
     seen: dict = {}
 
@@ -282,11 +298,10 @@ def _capture_asset_request(monkeypatch, orchestrator, run_id, niche_id="object_o
         patch.setattr(PipelineOrchestrator, "_assets", ORIGINAL["_assets"])
         with pytest.raises(_Captured):
             orchestrator.run(
-                niche_id=niche_id,
+                niche_id="object_origins",
                 platforms=["youtube_shorts"],
                 count=1,
                 resume_run_id=run_id,
-                channel_id=channel_id,
             )
     return seen
 

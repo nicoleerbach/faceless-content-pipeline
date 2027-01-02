@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 
 from faceless_pipeline.planning.domain.model import (
+    ChannelBrief,
     ContentSettings,
     LengthRange,
     Limits,
@@ -14,6 +16,8 @@ PROFILE_SETTINGS = frozenset({"style", "language", "profanity", "target_length_s
 PLATFORM_PROFILE_SETTINGS = frozenset({"language", "profanity", "target_length_sec"})
 # Style and cost belong to the episode that every destination shares.
 PLATFORM_SETTINGS = frozenset({"voice", "language", "profanity", "target_length_sec"})
+# What one run may choose for itself. It applies to every destination of that run.
+REQUEST_SETTINGS = frozenset({"style", "voice", "target_length_sec"})
 
 
 def require_allowed(origin: str, settings: ContentSettings, allowed: frozenset[str]) -> None:
@@ -89,3 +93,18 @@ def require_same_language(platform_id: str, *, voice: str, voice_language: str, 
         raise PlanRejected(
             f"Voice for '{platform_id}' does not match its language: {voice} speaks {voice_language}, not {language}"
         )
+
+
+def require_destinations(channel: ChannelBrief, destinations: tuple[str, ...]) -> None:
+    if not destinations:
+        raise PlanRejected("A plan needs at least one destination")
+    repeated = repeated_names(destinations)
+    if repeated:
+        raise PlanRejected(f"Destination {repeated} is requested more than once")
+    unowned = [item for item in destinations if item not in channel.platforms]
+    if unowned:
+        raise PlanRejected(f"Channel '{channel.channel_id}' has no destination {', '.join(unowned)}")
+
+
+def repeated_names(names: Iterable[str]) -> str:
+    return ", ".join(name for name, count in Counter(names).items() if count > 1)

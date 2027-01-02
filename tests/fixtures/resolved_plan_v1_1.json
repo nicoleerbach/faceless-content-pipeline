@@ -1,0 +1,349 @@
+{
+  "schema_version": "1.1",
+  "run_id": "20270101-fixture-abc123",
+  "content": {
+    "channel_id": "fixture_stories",
+    "niche_id": "fixture_awkward_stories",
+    "source": {
+      "strategy": "document_folder",
+      "reference_dir": "",
+      "path": "references/fixture_stories",
+      "url": "",
+      "fixture": ""
+    },
+    "profiles": [
+      {
+        "profile_id": "animated_storytelling",
+        "version": 2
+      }
+    ],
+    "style": "dark_cinematic",
+    "cost_mode": "quality",
+    "require_approval": true,
+    "max_cost_usd": 2.0,
+    "target_cost_usd": 1.8,
+    "destinations": [
+      {
+        "platform_id": "youtube_shorts",
+        "voice": "narrator_calm",
+        "language": "en-US",
+        "profanity": "mild",
+        "target_length_sec": 90.0,
+        "length": {
+          "min_sec": 61.0,
+          "max_sec": 180.0
+        },
+        "platform_profile": null
+      },
+      {
+        "platform_id": "tiktok",
+        "voice": "fixture_narrator_es",
+        "language": "es-US",
+        "profanity": "strong",
+        "target_length_sec": 80.0,
+        "length": {
+          "min_sec": 61.0,
+          "max_sec": 180.0
+        },
+        "platform_profile": {
+          "profile_id": "tiktok_long",
+          "version": 1
+        }
+      }
+    ]
+  },
+  "execution": {
+    "dry_run": true,
+    "hold_for_review": true,
+    "video_index": 1,
+    "topic": "",
+    "dry_run_length_sec": 8.0,
+    "llm_model": null,
+    "higgsfield_model": null,
+    "llm_address_sha256": null,
+    "higgsfield_address_sha256": null
+  },
+  "cost_policy": {
+    "allow_ai_generation": true,
+    "prefer_stock": false,
+    "reuse_threshold": 0.6
+  },
+  "providers": {
+    "visuals": [
+      "library",
+      "procedural"
+    ],
+    "research": []
+  },
+  "prompts": {
+    "research": "Fixture research prompt.\n",
+    "script": "Fixture script prompt.\n"
+  },
+  "niche": {
+    "display_name": "Fixture Awkward Stories",
+    "description": "Offline fixture niche.",
+    "tags": [
+      "facts"
+    ],
+    "language": "en",
+    "default_style": "clean_modern",
+    "default_voice": "narrator_calm",
+    "default_platforms": [
+      "youtube_shorts",
+      "tiktok"
+    ],
+    "cost_mode": "library_first",
+    "keywords": [
+      "awkward"
+    ],
+    "seed_topics": [],
+    "forbidden_topics": [],
+    "research": {
+      "sources": [],
+      "recency_days": 30,
+      "ranking_weights": {
+        "novelty": 0.25,
+        "niche_fit": 0.25,
+        "hook_strength": 0.25,
+        "safety": 0.25
+      }
+    },
+    "script": {
+      "prompt": "prompts/script/v1.md",
+      "tone": "dry",
+      "cta": "",
+      "mode": "explainer"
+    },
+    "visual_queries": [],
+    "queued_topic": "",
+    "reference_dir": ""
+  },
+  "style": {
+    "display_name": "Dark Cinematic",
+    "background_color": "#07070A",
+    "accent_color": "#C9A227",
+    "caption": {
+      "font_name": "Liberation Sans",
+      "font_size": 60,
+      "primary_color": "&H00F2F2F2",
+      "outline_color": "&H00000000",
+      "outline": 5,
+      "margin_v": 300,
+      "alignment": 2,
+      "spacing": 0.0
+    },
+    "pacing": {
+      "clip_min_sec": 2.5,
+      "clip_max_sec": 5.0,
+      "ken_burns": true
+    },
+    "music": {
+      "enabled": true,
+      "volume": 0.1,
+      "ducking": false,
+      "library_track": null
+    },
+    "visual_fallback_chain": [
+      "library",
+      "pexels",
+      "higgsfield",
+      "procedural"
+    ],
+    "visual_mode": "broll",
+    "script_mode": "explainer",
+    "edit_template": "standard",
+    "art_direction": "",
+    "cost_cap_usd": 2.5,
+    "higgsfield_upgrade": false,
+    "dry_run_length_sec": null,
+    "text_color": "#F4F1EA",
+    "fonts_dir": "assets/fonts",
+    "label_font": "Inter",
+    "finishing": {
+      "grain": false,
+      "vignette": false,
+      "grade": false,
+      "ember_overlay": false,
+      "end_card": false,
+      "beat_sec": 0.5
+    },
+    "palette": {
+      "black": "#0B0B0B",
+      "white": "#F7F4EC",
+      "default_accent": "#C8102E",
+      "accents": {}
+    },
+    "type": {
+      "setup_font": "Inter",
+      "impact_font": "Great Vibes",
+      "setup_file": "Inter-ExtraBold.ttf",
+      "impact_file": "GreatVibes-Regular.ttf",
+      "setup_size": 156,
+      "impact_size": 360
+    },
+    "sfx": {
+      "enabled": false,
+      "library_index": "library/sfx/index.json",
+      "volume": 0.34
+    },
+    "tags": [
+      "mystery",
+      "history",
+      "night"
+    ],
+    "layouts": [],
+    "motions": [
+      "cut"
+    ],
+    "visual_prompts": {
+      "hero": "",
+      "context": ""
+    }
+  },
+  "destinations": [
+    {
+      "platform_id": "youtube_shorts",
+      "voice": {
+        "display_name": "Calm Narrator",
+        "provider": "edge_tts",
+        "provider_voice_id": "en-US-JennyNeural",
+        "language": "en",
+        "speaking_rate": 1.0,
+        "stability": 0.45,
+        "similarity_boost": 0.75,
+        "piper_model": "models/piper/en_US-lessac-medium.onnx",
+        "mock": {
+          "words_per_minute": 145,
+          "tone_hz": 196
+        }
+      },
+      "spec": {
+        "display_name": "YouTube Shorts",
+        "status": "active",
+        "aspect": "9:16",
+        "width": 1080,
+        "height": 1920,
+        "max_length_sec": 180,
+        "min_length_sec": 15,
+        "preferred_length_sec": 45,
+        "fps": 30,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "container": "mp4",
+        "max_file_size_mb": 256,
+        "title_max_chars": 100,
+        "description_max_chars": 5000,
+        "caption_max_chars": 100,
+        "hashtag_limit": 15,
+        "burned_captions": true,
+        "monetization_notes": "Shorts can earn through the YouTube Partner Program Shorts revenue share once eligibility is met. Retention and a strong first three seconds matter more than raw length. YouTube's inauthentic-content rules reject mass-produced, template-like, repetitive AI videos at the channel level, so each Short needs a sourced claim, a novel script, and varied visuals. Disclose realistic synthetic or altered visuals on upload when required.\n",
+        "content_notes": "Hook in the first 1-3 seconds. Spoken language, short sentences, one idea. End with a clear CTA (follow, comment, or watch next). Keep on-screen text inside safe margins so UI chrome does not cover captions.\n",
+        "optimal_posting_windows": [
+          "11:00",
+          "15:00",
+          "19:00"
+        ],
+        "timezone_hint": "America/New_York",
+        "api": {
+          "publisher": "youtube_data_api",
+          "privacy_default": "private",
+          "category_id": "22",
+          "made_for_kids": false
+        }
+      },
+      "account": {
+        "publisher": "youtube_data_api",
+        "channel_label": "primary",
+        "channel_name": "Fixture Stories",
+        "channel_handle": "",
+        "privacy": "private",
+        "made_for_kids": false,
+        "category_id": "22",
+        "default_language": "en",
+        "hashtags": [
+          "Shorts"
+        ],
+        "title_template": "{topic_title}",
+        "description_template": "{hook}\n\n{cta}\n\n{channel_name} {channel_handle}\n\n{hashtags}\n"
+      },
+      "speech": [
+        {
+          "provider": "mock",
+          "model_sha256": null
+        }
+      ]
+    },
+    {
+      "platform_id": "tiktok",
+      "voice": {
+        "display_name": "Fixture Spanish Narrator",
+        "provider": "mock",
+        "provider_voice_id": "mock-es",
+        "language": "es",
+        "speaking_rate": 1.0,
+        "stability": 0.45,
+        "similarity_boost": 0.75,
+        "piper_model": null,
+        "mock": {
+          "words_per_minute": 145,
+          "tone_hz": 196
+        }
+      },
+      "spec": {
+        "display_name": "TikTok",
+        "status": "planned",
+        "aspect": "9:16",
+        "width": 1080,
+        "height": 1920,
+        "max_length_sec": 180,
+        "min_length_sec": 10,
+        "preferred_length_sec": 34,
+        "fps": 30,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "container": "mp4",
+        "max_file_size_mb": 287,
+        "title_max_chars": 150,
+        "description_max_chars": 2200,
+        "caption_max_chars": 150,
+        "hashtag_limit": 8,
+        "burned_captions": true,
+        "monetization_notes": "Creativity Program eligibility depends on region, follower count, and video length. Prefer original audio and visuals. Trend-aware pacing and a hook in the first 1-2 seconds typically outperform slower openings.\n",
+        "content_notes": "High energy, native vertical framing, on-screen text that reads without sound. Keep captions short. TikTok publishing is not wired yet; adding it should require a publisher adapter plus this spec, not a pipeline rewrite.\n",
+        "optimal_posting_windows": [
+          "09:00",
+          "12:00",
+          "19:00"
+        ],
+        "timezone_hint": "America/New_York",
+        "api": {
+          "publisher": "tiktok_content_posting",
+          "privacy_default": "private",
+          "category_id": null,
+          "made_for_kids": false
+        }
+      },
+      "account": {
+        "publisher": "tiktok_content_posting",
+        "channel_label": "primary",
+        "channel_name": "Fixture Stories",
+        "channel_handle": "",
+        "privacy": "private",
+        "made_for_kids": false,
+        "category_id": null,
+        "default_language": "en",
+        "hashtags": [
+          "fyp"
+        ],
+        "title_template": "{topic_title}",
+        "description_template": "{hook}\n\n{hashtags}\n"
+      },
+      "speech": [
+        {
+          "provider": "mock",
+          "model_sha256": null
+        }
+      ]
+    }
+  ]
+}

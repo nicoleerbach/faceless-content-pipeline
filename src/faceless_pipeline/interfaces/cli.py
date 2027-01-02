@@ -4,11 +4,16 @@ import argparse
 import logging
 import sys
 from pathlib import Path
+from traceback import extract_tb
 
-from faceless_pipeline.config.loader import load_catalog
+from pydantic import ValidationError
+
+from faceless_pipeline.config.loader import ConfigError, load_catalog
 from faceless_pipeline.infrastructure.composition import build_services, secrets_ready_for_live
 from faceless_pipeline.infrastructure.log_redaction import install_log_redaction
 from faceless_pipeline.orchestration.orchestrator import PipelineOrchestrator
+from faceless_pipeline.shared_kernel.errors import DomainError
+from faceless_pipeline.shared_kernel.safe_errors import safe_detail, scrub_text
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -69,6 +74,31 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def command(argv: list[str] | None = None) -> int:
+    """What the shell runs. Python's own traceback would quote provider errors and every error behind them."""
+    try:
+        return main(argv)
+    except KeyboardInterrupt:
+        print("Interrupted", file=sys.stderr)
+        return 130
+    except Exception as exc:  # noqa: BLE001 - nothing may reach Python's own traceback
+        print(f"Error: {_diagnosis(exc)}", file=sys.stderr)
+        return 1
+
+
+def _diagnosis(error: Exception) -> str:
+    """The safe message, and for an error that is not ours also the place in our code it passed last."""
+    if isinstance(error, ConfigError | DomainError):
+        return scrub_text(str(error))
+    detail = safe_detail(error)
+    if isinstance(error, ValidationError):
+        # Its message quotes the input. The names of the fields are enough to find the mistake.
+        detail += scrub_text(" in " + ", ".join(".".join(map(str, item["loc"])) for item in error.errors()))
+    package = Path(__file__).resolve().parents[1]
+    own = [frame for frame in extract_tb(error.__traceback__) if Path(frame.filename).is_relative_to(package)]
+    return f"{detail} at {Path(own[-1].filename).relative_to(package)}:{own[-1].lineno}" if own else detail
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     root = Path(args.root).resolve()
@@ -120,6 +150,10 @@ def main(argv: list[str] | None = None) -> int:
     dry_run = args.dry_run or (
         not args.live and not secrets_ready_for_live(channel.channel_id if channel else None, root)
     )
+    if args.resume and not dry_run and not args.live:
+        # Keys that happen to be present do not say how the run was started.
+        print("Pass --live or --dry-run with --resume.", file=sys.stderr)
+        return 2
     if args.live and not secrets_ready_for_live(channel.channel_id if channel else None, root):
         print("Live mode requires LLM_API_KEY and the channel YouTube OAuth secrets.", file=sys.stderr)
         return 2
@@ -152,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"run={document.run_id} channel={document.channel} status={document.status} "
             f"dry_run={document.dry_run} video={video}"
+            + (" preview=True (below the minimum length, not publishable)" if document.preview else "")
         )
     return 0
 
@@ -303,4 +338,4 @@ def _approve(args: argparse.Namespace, root: Path, catalog) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(command())

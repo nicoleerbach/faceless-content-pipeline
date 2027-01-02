@@ -4,6 +4,7 @@ import base64
 from pathlib import Path
 
 from faceless_pipeline.infrastructure.llm import OpenAICompatibleClient, _parse_json_object
+from faceless_pipeline.shared_kernel.safe_errors import scrub_text
 
 
 class LlmVisionReviewer:
@@ -40,6 +41,7 @@ class LlmVisionReviewer:
         }
         import httpx
 
+        self.client.check()
         response = httpx.post(
             f"{self.client.base_url}/chat/completions",
             headers={"Authorization": f"Bearer {self.client.api_key}"},
@@ -55,7 +57,7 @@ class LlmVisionReviewer:
             "overall_score": float(data.get("overall_score") or 0),
             "photoreal_subject": bool(data.get("photoreal_subject")),
             "text_readable": bool(data.get("text_readable")),
-            "detail": str(data.get("detail") or ""),
+            "detail": scrub_text(str(data.get("detail") or "")),
         }
 
 

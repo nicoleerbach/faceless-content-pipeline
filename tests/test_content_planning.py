@@ -12,7 +12,7 @@ from faceless_pipeline.infrastructure.composition import build_services
 from faceless_pipeline.infrastructure.planning_catalog import ConfigPlanningCatalog
 from faceless_pipeline.infrastructure.style_locks import JsonStyleLockStore
 from faceless_pipeline.planning.application.resolve_plan import ResolveContentPlan
-from faceless_pipeline.planning.domain.model import PlanRejected, ProfileRef
+from faceless_pipeline.planning.domain.model import ContentSettings, PlanRejected, ProfileRef
 from faceless_pipeline.shared_kernel.errors import InvariantViolation
 
 BOTH = ("youtube_shorts", "tiktok")
@@ -587,13 +587,25 @@ def test_planning_adapter_reaches_no_provider(repo_root):
     assert used == {"faceless_pipeline.infrastructure.style_locks"}
 
 
-def test_planning_is_not_wired_into_runs_yet(repo_root):
-    # C2 removes this test when it makes runs consume plans.
+def test_runs_reach_planning_only_through_composition(repo_root):
     source = repo_root / "src/faceless_pipeline"
-    live = [source / "infrastructure/composition.py"]
-    live += [*(source / "orchestration").glob("*.py"), *(source / "interfaces").glob("*.py")]
-    for path in live:
-        assert not [name for name in imports_of(path) if "planning" in name], path
+    for path in [*(source / "orchestration").glob("*.py"), *(source / "interfaces").glob("*.py")]:
+        assert not [name for name in imports_of(path) if "plan" in name.rpartition(".")[2] or "planning" in name], path
+
+
+def test_a_run_request_comes_last_but_cannot_pass_a_limit(stories):
+    edit(stories, "styles", {"styles": {"clean_modern": {"cost_cap_usd": 2.50}}})
+    requested = ContentSettings(style="clean_modern", voice="narrator_dramatic", target_length_sec=100)
+    resolved = plan(stories, destinations=("youtube_shorts",), requested=requested, cost_mode="balanced")
+    (shorts,) = resolved.destinations
+    assert (resolved.style, resolved.cost_mode) == ("clean_modern", "balanced")
+    assert (shorts.voice, shorts.target_length_sec) == ("narrator_dramatic", 100)
+    with pytest.raises(PlanRejected, match="outside the allowed"):
+        plan(stories, requested=ContentSettings(target_length_sec=60.99))
+    with pytest.raises(PlanRejected, match="does not match its language"):
+        plan(stories, requested=ContentSettings(voice="narrator_calm"))
+    with pytest.raises(PlanRejected, match="A run request cannot set profanity"):
+        plan(stories, requested=ContentSettings(profanity="strong"))
 
 
 def test_planning_code_names_no_channel_or_profile(stories, repo_root):

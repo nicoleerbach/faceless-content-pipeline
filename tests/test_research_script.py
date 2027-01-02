@@ -30,7 +30,7 @@ def test_research_and_script_stages_write_artifacts(repo_root, tmp_path):
         topic=topic,
         platforms=["youtube_shorts"],
         specs=catalog.platform_specs,
-        target_length_sec=15,
+        target_lengths={"youtube_shorts": 15},
         prompt_template="unused in mock",
         destination_dir=tmp_path / "script",
     )

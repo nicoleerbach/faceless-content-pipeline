@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from pathlib import Path
 
 from faceless_pipeline.config.schemas import PlatformAccountConfig, PlatformSpec
@@ -44,4 +45,8 @@ def plan_from_cut(
         dry_run=dry_run,
         contains_synthetic_media=contains_synthetic_media,
         held_for_review=held_for_review,
+        account=f"{account.publisher}:{account.channel_label}:{account.channel_handle}",
+        account_handle=account.channel_handle,
+        # Empty when the file is missing, which ensure_ready reports.
+        video_sha256=hashlib.sha256(video_path.read_bytes()).hexdigest() if video_path.is_file() else "",
     )

@@ -55,6 +55,10 @@ Set `source.strategy` to one of:
 
 Swapping strategy is only this config field.
 
+A `url` must be a plain public address. New runs are refused if it has a port, a
+query, a fragment or a path that could hide a credential. See "Saved plans" in
+[architecture.md](architecture.md) for the exact rule and its exceptions.
+
 ## 3. Add secrets
 
 Store these GitHub Actions secrets, using the channel prefix:

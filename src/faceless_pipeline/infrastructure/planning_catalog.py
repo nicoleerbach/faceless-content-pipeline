@@ -33,13 +33,19 @@ Config = TypeVar("Config")
 class ConfigPlanningCatalog:
     """Reads config only. It never writes a style lock."""
 
-    def __init__(self, catalog: ConfigCatalog, style_locks: JsonStyleLockStore | None = None) -> None:
+    def __init__(
+        self, catalog: ConfigCatalog, style_locks: JsonStyleLockStore | None = None, *, niche_id: str = ""
+    ) -> None:
         self.catalog = catalog
         self.style_locks = style_locks
+        # Stands in when a run names no channel.
+        self.niche_id = niche_id
         self.profiles = load_content_profiles(catalog.root)
         self.platform_profiles = load_platform_profiles(catalog.root)
 
     def channel(self, channel_id: str, *, video_index: int) -> ChannelBrief:
+        if not channel_id:
+            return self._without_channel()
         channel = self.catalog.channel(channel_id)
         niche = self.catalog.niche(channel.niche_id)
         style = choose_style(
@@ -77,6 +83,26 @@ class ConfigPlanningCatalog:
                 platform: ProfileRef(item.profile_id, item.version) for platform, item in content.platform_profiles
             },
             platform_overrides={platform: _settings(asdict(item)) for platform, item in content.platform_overrides},
+        )
+
+    def _without_channel(self) -> ChannelBrief:
+        """A niche on its own has no account, so its plans are for dry runs and always held."""
+        niche = self.catalog.niche(self.niche_id)
+        return ChannelBrief(
+            channel_id="",
+            niche_id=self.niche_id,
+            source=PlannedSource(
+                strategy="reference_story" if niche.reference_dir else "topic_research",
+                reference_dir=niche.reference_dir,
+            ),
+            platforms=tuple(self.catalog.platform_accounts),
+            cost_mode=niche.cost_mode,
+            require_approval=True,
+            defaults=ContentSettings(language=niche.language),
+            settings=ContentSettings(
+                style=choose_style(channel=None, niche=niche, styles=self.catalog.styles), voice=niche.default_voice
+            ),
+            limits=(Limits("pipeline", max_cost_usd=self.catalog.pipeline.providers.visuals.max_usd_per_video),),
         )
 
     def profile(self, ref: ProfileRef) -> Profile:

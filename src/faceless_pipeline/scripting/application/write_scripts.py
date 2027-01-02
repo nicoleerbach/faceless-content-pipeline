@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 from faceless_pipeline.config.schemas import NicheConfig, PlatformSpec
@@ -48,7 +49,7 @@ class WritePlatformScripts:
         topic: ScriptingTopic,
         platforms: list[str],
         specs: dict[str, PlatformSpec],
-        target_length_sec: float | None,
+        target_lengths: Mapping[str, float | None],
         prompt_template: str,
         destination_dir: Path,
         art_direction: str = "",
@@ -69,7 +70,7 @@ class WritePlatformScripts:
         ]
         for platform_id in platforms:
             spec = specs[platform_id]
-            length = target_length_sec or float(spec.preferred_length_sec)
+            length = target_lengths[platform_id] or float(spec.preferred_length_sec)
             length = min(max(length, spec.min_length_sec), spec.max_length_sec)
             cinematic = niche.script.mode in {"cinematic_story", "cinematic_made", "reference_story"}
             wpm = 110 if cinematic else 150

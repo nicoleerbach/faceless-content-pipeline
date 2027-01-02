@@ -10,6 +10,7 @@ from faceless_pipeline.planning.domain.model import (
     ProfileRef,
     StyleRules,
 )
+from faceless_pipeline.planning.domain.resolved import PlanReference, ResolvedPlan
 
 
 class PlanningCatalog(Protocol):
@@ -26,3 +27,11 @@ class PlanningCatalog(Protocol):
     def destination(self, platform_id: str) -> DestinationRules: ...
 
     def voice_language(self, voice_id: str) -> str: ...
+
+
+class PlanStore(Protocol):
+    """Saved plans of one run. A saved plan is never changed, only followed by another."""
+
+    def save(self, plan: ResolvedPlan) -> PlanReference: ...
+
+    def load(self, reference: PlanReference) -> ResolvedPlan: ...

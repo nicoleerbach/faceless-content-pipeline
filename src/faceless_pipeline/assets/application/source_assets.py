@@ -5,6 +5,14 @@ from dataclasses import replace
 from pathlib import Path
 
 from faceless_pipeline.assets.application.acl import AssetScriptView
+from faceless_pipeline.assets.application.sharing import (
+    ANY_SHOT,
+    PACK,
+    PackInputs,
+    RunAssets,
+    file_sha256,
+    shot_digest,
+)
 from faceless_pipeline.assets.domain.model import AssetPack, CaptionCue, VisualNeed
 from faceless_pipeline.assets.domain.ports import (
     BrollLibraryRepository,
@@ -14,7 +22,9 @@ from faceless_pipeline.assets.domain.ports import (
 )
 from faceless_pipeline.assets.domain.services import LibraryFirstMatcher
 from faceless_pipeline.config.schemas import PlatformSpec, StyleConfig, VoiceConfig
+from faceless_pipeline.shared_kernel.errors import ProvidersFailed
 from faceless_pipeline.shared_kernel.media import Duration, FrameSize
+from faceless_pipeline.shared_kernel.safe_errors import safe_detail
 
 
 class SourceAssets:
@@ -53,22 +63,30 @@ class SourceAssets:
         art_direction: str = "",
         cost_budget=None,
         palette: dict[str, str] | None = None,
+        inputs: PackInputs | None = None,
+        shared: RunAssets | None = None,
     ) -> AssetPack:
+        """One destination's pack. `inputs` and `shared` let it take what the run made from the same inputs."""
+        shared = shared or RunAssets(work_dir)
         work_dir.mkdir(parents=True, exist_ok=True)
         clips_dir = work_dir / "clips"
         clips_dir.mkdir(exist_ok=True)
 
         speaker = synthesizer or self.synthesizer
-        voiceover = speaker.synthesize(
+        voice_path = work_dir / "voiceover.wav"
+        alignment_path = voice_path.with_suffix(".words.json")
+        # Not every voice writes word timings, and those of an earlier recording would be wrong.
+        alignment_path.unlink(missing_ok=True)
+        voiceover = shared.voiceover(inputs, voice_path) if inputs else None
+        voiceover = voiceover or speaker.synthesize(
             text=script.spoken_text,
             voice_id=voice.provider_voice_id,
-            destination=work_dir / "voiceover.wav",
+            destination=voice_path,
             target_duration=target_length,
         )
         captions = _captions_from_beats(script.beats, voiceover.duration.seconds)
         captions_path = work_dir / "captions.srt"
         captions_path.write_text(_to_srt(captions), encoding="utf-8")
-        alignment_path = voiceover.path.with_suffix(".words.json")
         title_card_windows = _title_card_windows(script.beats, voiceover.duration.seconds)
 
         library = self.library_repo.load()
@@ -78,6 +96,7 @@ class SourceAssets:
         pack = AssetPack(voiceover=voiceover, captions=captions)
         used: set[str] = set()
         used_counts: dict[str, int] = {}
+        shots: dict[str, str] = {}
         line_scores: list[float] = []
         beats = script.beats or [{"visual_query": query, "text": query} for query in queries]
 
@@ -96,8 +115,10 @@ class SourceAssets:
                 shot_kind=shot_kind,
                 art_direction=art_direction,
             )
-            reused = self.matcher.choose(
-                library,
+            shot = shot_digest(need, frame)
+            same = shared.same_shot(library, shot, used)
+            reused = same or self.matcher.choose(
+                shared.reusable(library, shot),
                 need,
                 threshold=reuse_threshold,
                 already_used=used,
@@ -122,12 +143,16 @@ class SourceAssets:
                     }
                     | used,
                 )
+                if shared.collides(clip, library):
+                    clip = replace(clip, clip_id=f"{clip.clip_id}-{file_sha256(clip.path)[:8]}")
                 stored = self.library_repo.ingest_file(clip.path, clip)
                 library.ingest(stored)
                 pack.generated_clip_ids.append(stored.clip_id)
                 clip = stored
             else:
                 pack.reused_clip_ids.append(clip.clip_id)
+            exact = same is not None or clip.clip_id in pack.generated_clip_ids
+            shots[clip.clip_id] = shot if exact else ANY_SHOT
             used.add(clip.clip_id)
             used_counts[clip.clip_id] = used_counts.get(clip.clip_id, 0) + 1
             score = clip.matches(need) if clip.source != "diagram" else 1.0
@@ -139,7 +164,7 @@ class SourceAssets:
                 "higgsfield",
                 "grok_imagine",
             }
-            if clip.clip_id in pack.generated_clip_ids and clip.source in generated:
+            if exact and clip.source in generated:
                 score = max(score, min_line_match)
             line_scores.append(score)
             pack.clips.append(replace(clip, line_match_score=score))
@@ -151,8 +176,20 @@ class SourceAssets:
             volume=style.music.volume if style.music.enabled else 0.0,
         )
         pack.ensure_complete()
-        self.library_repo.save(library)
+        files = [voiceover.path, captions_path, *(clip.path for clip in pack.clips)]
+        if alignment_path.exists():
+            files.append(alignment_path)
+        if pack.music and pack.music.path:
+            files.append(pack.music.path)
         manifest = {
+            "inputs_sha256": inputs.sha256 if inputs else None,
+            "files": {str(path): file_sha256(path) for path in files},
+            "voiceover": {
+                "inputs_sha256": inputs.voice_sha256 if inputs else None,
+                "duration_sec": voiceover.duration.seconds,
+                "provider": voiceover.provider,
+                "voice_id": voiceover.voice_id,
+            },
             "voiceover_path": str(voiceover.path),
             "captions_path": str(captions_path),
             "alignment_path": str(alignment_path) if alignment_path.exists() else None,
@@ -186,7 +223,12 @@ class SourceAssets:
                 "entries": getattr(cost_budget, "entries", []),
             },
         }
-        (work_dir / "pack.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        # In this order, a stop in between never leaves a clip in the library whose shot is unknown.
+        shared.remember_shots(shots)
+        temporary = work_dir / f"{PACK}.tmp"
+        temporary.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(work_dir / PACK)
+        self.library_repo.save(library)
         return pack
 
     def _acquire_new(
@@ -209,7 +251,9 @@ class SourceAssets:
             try:
                 clip = provider.acquire(need, clips_dir, frame)
             except Exception as exc:  # noqa: BLE001 - fallback chain must continue
-                errors.append(f"{name}: {exc}")
+                if not getattr(exc, "retryable", True):
+                    raise
+                errors.append(f"{name}: {safe_detail(exc)}")
                 continue
             if clip is None:
                 continue
@@ -223,7 +267,7 @@ class SourceAssets:
                 clip = provider.acquire(variant, clips_dir, frame)
             if clip is not None and clip.clip_id not in blocked_ids:
                 return clip
-        raise RuntimeError(f"No visual provider could satisfy '{need.query}': {errors}")
+        raise ProvidersFailed(f"No visual provider could satisfy '{need.query}': {errors}")
 
 
 def _captions_from_beats(beats: list[dict], duration: float) -> list[CaptionCue]:

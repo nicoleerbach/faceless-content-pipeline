@@ -65,7 +65,7 @@ class ContentPreferences:
 
 @dataclass(frozen=True, slots=True)
 class ChannelContent:
-    """What a channel selects for content planning. Live runs do not read it yet."""
+    """What a channel selects for content planning. New runs plan from it."""
 
     profiles: tuple[ProfileSelection, ...] = ()
     preferences: ContentPreferences = ContentPreferences()

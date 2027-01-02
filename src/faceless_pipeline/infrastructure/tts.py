@@ -3,17 +3,24 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import shutil
 import subprocess
 import wave
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 
+from faceless_pipeline.assets.domain.cost import CostBudget
 from faceless_pipeline.assets.domain.model import Voiceover
 from faceless_pipeline.config.schemas import VoiceConfig
+from faceless_pipeline.infrastructure.operation_journal import OperationJournal, was_refused
+from faceless_pipeline.planning.domain.resolved import SpeechStep
+from faceless_pipeline.shared_kernel.errors import ProvidersFailed, RunPaused
 from faceless_pipeline.shared_kernel.media import Duration
+from faceless_pipeline.shared_kernel.safe_errors import safe_detail
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +125,9 @@ class PiperSynthesizer:
 
 
 class XaiTtsSynthesizer:
+    # Twice the $15 per million characters listed at docs.x.ai on 2027-01-01.
+    max_usd_per_1k_bytes: ClassVar[float | None] = 0.03
+
     def __init__(self, api_key: str, speaking_rate: float = 0.88) -> None:
         self.api_key = api_key
         self.speaking_rate = speaking_rate
@@ -131,7 +141,7 @@ class XaiTtsSynthesizer:
         target_duration: Duration,
     ) -> Voiceover:
         destination.parent.mkdir(parents=True, exist_ok=True)
-        spoken = text.replace(". ", ". [pause] ")
+        spoken = self.sent_text(text)
         response = httpx.post(
             "https://api.x.ai/v1/tts",
             headers={"Authorization": f"Bearer {self.api_key}"},
@@ -155,8 +165,15 @@ class XaiTtsSynthesizer:
             voice_id=voice_id,
         )
 
+    @staticmethod
+    def sent_text(text: str) -> str:
+        return text.replace(". ", ". [pause] ")
+
 
 class ElevenLabsSynthesizer:
+    # Its price depends on the account's subscription, so no bound is known here.
+    max_usd_per_1k_bytes: ClassVar[float | None] = None
+
     def __init__(self, api_key: str) -> None:
         self.api_key = api_key
 
@@ -187,6 +204,74 @@ class ElevenLabsSynthesizer:
             voice_id=voice_id,
         )
 
+    @staticmethod
+    def sent_text(text: str) -> str:
+        return text
+
+
+PAID_VOICES = {"xai_tts": XaiTtsSynthesizer, "elevenlabs": ElevenLabsSynthesizer}
+PAID_VOICE_KEYS = {"xai_tts": "XAI_API_KEY", "elevenlabs": "ELEVENLABS_API_KEY"}
+
+
+def voice_cost_bound(paid, text: str) -> float:
+    """The most this recording may cost. Bytes are counted because they are never fewer than characters."""
+    rate = paid.max_usd_per_1k_bytes
+    if rate is None:
+        raise RunPaused("The cost of this paid voice cannot be bounded, so it is not used")
+    return math.ceil(len(paid.sent_text(text).encode("utf-8")) * rate * 10) / 10_000
+
+
+class GuardedSynthesizer:
+    """Wraps a paid voice, so a restart reuses the recording and its cost counts against the cap.
+
+    The upper bound is recorded, because providers do not report the real charge here.
+    """
+
+    def __init__(self, provider: str, paid, settings: dict, journal: OperationJournal, budget: CostBudget) -> None:
+        self.provider = provider
+        self.paid = paid
+        self.settings = settings
+        self.journal = journal
+        self.budget = budget
+
+    def synthesize(
+        self,
+        *,
+        text: str,
+        voice_id: str,
+        destination: Path,
+        target_duration: Duration,
+    ) -> Voiceover:
+        operation = self.journal.operation(self.provider, {**self.settings, "text": text, "voice": voice_id})
+        if operation.result:
+            operation.restore(destination)
+            return Voiceover(
+                path=destination,
+                duration=Duration(float(operation.result["seconds"])),
+                provider=operation.result["provider"],
+                voice_id=voice_id,
+            )
+        amount = voice_cost_bound(self.paid, text)
+        if not self.budget.can_spend(amount):
+            raise RunPaused(
+                f"The {self.provider} voice may cost ${amount:.4f}, which does not fit the "
+                f"${self.budget.cap_usd:.2f} cap after ${self.budget.spent_usd:.2f} spent"
+            )
+        operation.start(amount)
+        try:
+            voiceover = self.paid.synthesize(
+                text=text, voice_id=voice_id, destination=destination, target_duration=target_duration
+            )
+        except Exception as exc:  # noqa: BLE001 - anything but a clear refusal may have been charged
+            if was_refused(exc):
+                operation.fail(0.0)
+                raise
+            raise operation.unclear() from None
+        result = {"seconds": voiceover.duration.seconds, "provider": voiceover.provider}
+        operation.complete(amount, result, voiceover.path)
+        self.budget.record(provider=self.provider, amount=amount, detail="voice, upper bound")
+        return voiceover
+
 
 class FallbackSpeechSynthesizer:
     def __init__(self, adapters: list[tuple[str, object]]) -> None:
@@ -212,68 +297,52 @@ class FallbackSpeechSynthesizer:
                     target_duration=target_duration,
                 )
             except Exception as exc:  # noqa: BLE001 - fallback chain must continue
-                logger.warning("TTS adapter %s failed: %s", name, exc)
-                errors.append(f"{name}: {exc}")
-        raise RuntimeError(f"All TTS adapters failed: {errors}")
+                if not getattr(exc, "retryable", True):
+                    raise
+                logger.warning("TTS adapter %s failed: %s", name, safe_detail(exc))
+                errors.append(f"{name}: {safe_detail(exc)}")
+        raise ProvidersFailed(f"All TTS adapters failed: {errors}")
 
 
-def synthesizer_for_voice(voice: VoiceConfig, *, allow_mock_fallback: bool = True):
-    forced = os.getenv("FACELESS_TTS", "").strip().lower()
-    if forced == "mock":
-        return MockSpeechSynthesizer(
-            words_per_minute=voice.mock.words_per_minute,
-            tone_hz=voice.mock.tone_hz,
-        )
-
+def synthesizer_for_route(
+    voice: VoiceConfig,
+    route: tuple[SpeechStep, ...],
+    *,
+    journal: OperationJournal,
+    budget: CostBudget,
+    piper_model: Path | None = None,
+) -> FallbackSpeechSynthesizer:
+    """Exactly the planned providers, in the planned order. Nothing is added or left out."""
     adapters: list[tuple[str, object]] = []
-    provider = forced or voice.provider
-    if provider == "xai_tts":
-        api_key = os.getenv("XAI_API_KEY", "").strip()
-        if api_key:
-            adapters.append(("xai_tts", XaiTtsSynthesizer(api_key, speaking_rate=voice.speaking_rate)))
+    for step in route:
+        name = step.provider
+        if name in PAID_VOICES:
+            api_key = os.getenv(PAID_VOICE_KEYS[name], "").strip()
+            if not api_key:
+                raise RunPaused(f"The run was planned with the {name} voice, but {PAID_VOICE_KEYS[name]} is missing")
+            if name == "xai_tts":
+                paid, settings = XaiTtsSynthesizer(api_key, voice.speaking_rate), {"rate": voice.speaking_rate}
+            else:
+                paid, settings = ElevenLabsSynthesizer(api_key), {}
+            adapter = GuardedSynthesizer(name, paid, settings, journal, budget)
+        elif name == "piper" and piper_model:
+            adapter = PiperSynthesizer(piper_model)
+        elif name == "edge_tts":
+            adapter = EdgeTtsSynthesizer(speaking_rate=voice.speaking_rate)
+        elif name == "mock":
+            adapter = MockSpeechSynthesizer(words_per_minute=voice.mock.words_per_minute, tone_hz=voice.mock.tone_hz)
         else:
-            logger.warning("Voice requests xAI TTS but XAI_API_KEY is missing; using free TTS")
-            provider = "edge_tts"
-    if provider == "elevenlabs":
-        api_key = os.getenv("ELEVENLABS_API_KEY", "").strip()
-        if api_key:
-            adapters.append(("elevenlabs", ElevenLabsSynthesizer(api_key)))
-        else:
-            logger.warning("Voice requests ElevenLabs but ELEVENLABS_API_KEY is missing; using free TTS")
-            provider = "edge_tts"
-    if provider == "piper" or voice.piper_model:
-        model = Path(os.getenv("PIPER_MODEL", voice.piper_model or ""))
-        if model and str(model) != ".":
-            adapters.append(("piper", PiperSynthesizer(model)))
-    if provider in {"edge_tts", "elevenlabs", "piper", "xai_tts"} or not adapters:
-        adapters.append(("edge_tts", EdgeTtsSynthesizer(speaking_rate=voice.speaking_rate)))
-    if allow_mock_fallback:
-        adapters.append(
-            (
-                "mock",
-                MockSpeechSynthesizer(
-                    words_per_minute=voice.mock.words_per_minute,
-                    tone_hz=voice.mock.tone_hz,
-                ),
-            )
-        )
-    # Keep the configured provider first, then free fallbacks.
-    ordered = _prioritize(adapters, provider)
-    return FallbackSpeechSynthesizer(ordered)
+            raise RunPaused(f"The planned voice provider '{name}' is not available here")
+        adapters.append((name, adapter))
+    return FallbackSpeechSynthesizer(adapters)
 
 
-def _prioritize(adapters: list[tuple[str, object]], provider: str) -> list[tuple[str, object]]:
-    preferred = [item for item in adapters if item[0] == provider]
-    rest = [item for item in adapters if item[0] != provider]
-    # Deduplicate by adapter name while preserving order.
-    seen: set[str] = set()
-    ordered: list[tuple[str, object]] = []
-    for item in preferred + rest:
-        if item[0] in seen:
-            continue
-        seen.add(item[0])
-        ordered.append(item)
-    return ordered
+def offline_synthesizer(
+    voice: VoiceConfig, route: tuple[SpeechStep, ...], **_: object
+) -> FallbackSpeechSynthesizer:
+    """The same call for a dry run. Whatever the route names, only the mock voice exists."""
+    mock = MockSpeechSynthesizer(words_per_minute=voice.mock.words_per_minute, tone_hz=voice.mock.tone_hz)
+    return FallbackSpeechSynthesizer([("mock", mock)])
 
 
 async def _edge_save(text: str, voice_id: str, destination: Path, rate: str) -> list[dict]:

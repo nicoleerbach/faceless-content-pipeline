@@ -145,6 +145,15 @@ class DestinationPlan:
 
 
 @dataclass(frozen=True, slots=True)
+class CurrentRules:
+    """What a saved plan must obey now: the stricter of its own limits and today's."""
+
+    max_cost_usd: float
+    require_approval: bool
+    min_length_sec: Mapping[str, float]
+
+
+@dataclass(frozen=True, slots=True)
 class ContentPlan:
     """Aggregate: every choice for one episode, shared parts first.
 

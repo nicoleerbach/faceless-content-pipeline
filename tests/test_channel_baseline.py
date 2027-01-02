@@ -13,7 +13,6 @@ from faceless_pipeline.infrastructure.composition import build_services
 from faceless_pipeline.infrastructure.youtube import DryRunPublisher
 from faceless_pipeline.interfaces import cli
 from faceless_pipeline.orchestration.handoff import HandoffDocument
-from faceless_pipeline.orchestration.orchestrator import PipelineOrchestrator
 from faceless_pipeline.shared_kernel.errors import InvariantViolation
 
 
@@ -111,7 +110,8 @@ def test_approval_forces_private_uploads_even_when_platform_is_public(workspace)
         dry_run=False,
         channel="forged_story",
     )
-    account = PipelineOrchestrator(services, workspace)._accounts_for(handoff)["youtube_shorts"]
+    settings = services.planner.unplanned(workspace / "runs" / "run-1", handoff.to_json())
+    account = settings.accounts["youtube_shorts"]
     assert account.privacy == "private"
     assert (account.channel_name, account.channel_handle) == ("Forged Story", "@ForgedStory")
 
