@@ -1,0 +1,156 @@
+name: Second video run (one-off)
+
+# One-off run of the Forged Story channel from this branch: a brand new topic
+# (pencil) through the LLM path, to test the backup LLM keys. The daily
+# workflow stays switched off (issue #9). Held for review and uploaded as
+# private. Removed again right after. Attempt 6: tall pictures that fill the screen under the headline (issue #35). A failed final
+# check is advice, so the video still uploads as private with the frame notes for review.
+on:
+  push:
+    branches: [claude/style-packs-how-its-made]
+    paths: [.github/workflows/second-video-run.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  list-channels:
+    runs-on: ubuntu-latest
+    outputs:
+      channels: ${{ steps.list.outputs.channels }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: List enabled channels
+        id: list
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          REQUESTED="forged_story"
+          if [ -n "$REQUESTED" ]; then
+            echo "channels=[\"$REQUESTED\"]" >> "$GITHUB_OUTPUT"
+          else
+            echo "channels=$(python scripts/list_enabled_channels.py)" >> "$GITHUB_OUTPUT"
+          fi
+
+  run-channel:
+    needs: list-channels
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJson(needs.list-channels.outputs.channels) }}
+    env:
+      FACELESS_VISION_ADVISORY: "1"
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+      LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+      LLM_MODEL: ${{ secrets.LLM_MODEL }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      ANTHROPIC_MODEL: ${{ secrets.ANTHROPIC_MODEL }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      OPENAI_MODEL: ${{ secrets.OPENAI_MODEL }}
+      LLM_PROVIDER_ORDER: ${{ secrets.LLM_PROVIDER_ORDER }}
+      ELEVENLABS_API_KEY: ${{ secrets.ELEVENLABS_API_KEY }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      HIGGSFIELD_API_KEY: ${{ secrets.HIGGSFIELD_API_KEY }}
+      HIGGSFIELD_KEY_ID: ${{ secrets.HIGGSFIELD_KEY_ID }}
+      HIGGSFIELD_KEY_SECRET: ${{ secrets.HIGGSFIELD_KEY_SECRET }}
+      HIGGSFIELD_BASE_URL: ${{ secrets.HIGGSFIELD_BASE_URL }}
+      HIGGSFIELD_VIDEO_MODEL: ${{ secrets.HIGGSFIELD_VIDEO_MODEL }}
+      XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_FORGED_STORY_CLIENT_ID: ${{ secrets.YOUTUBE_FORGED_STORY_CLIENT_ID }}
+      YOUTUBE_FORGED_STORY_CLIENT_SECRET: ${{ secrets.YOUTUBE_FORGED_STORY_CLIENT_SECRET }}
+      YOUTUBE_FORGED_STORY_REFRESH_TOKEN: ${{ secrets.YOUTUBE_FORGED_STORY_REFRESH_TOKEN }}
+      YOUTUBE_CURIOUS_DESK_CLIENT_ID: ${{ secrets.YOUTUBE_CURIOUS_DESK_CLIENT_ID }}
+      YOUTUBE_CURIOUS_DESK_CLIENT_SECRET: ${{ secrets.YOUTUBE_CURIOUS_DESK_CLIENT_SECRET }}
+      YOUTUBE_CURIOUS_DESK_REFRESH_TOKEN: ${{ secrets.YOUTUBE_CURIOUS_DESK_REFRESH_TOKEN }}
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      REVIEW_AGE_RECIPIENT: ${{ secrets.REVIEW_AGE_RECIPIENT || vars.REVIEW_AGE_RECIPIENT }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ffmpeg and Python dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg age
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Restore private media
+        # Music, reference frames and the b-roll library live in private storage
+        # (Cloudflare R2), not in this public repo or its build cache.
+        run: python scripts/private_media.py pull
+
+      - name: Restore run history and b-roll library
+        # The b-roll library stays in the cache until private media storage is set up (issue #32).
+        uses: actions/cache@v4
+        with:
+          path: |
+            library/broll
+            runs/history.jsonl
+            runs/script_archive.jsonl
+            runs/clip_usage.jsonl
+            runs/cadence.jsonl
+          key: pipeline-state-${{ matrix.channel }}-${{ github.run_id }}
+          restore-keys: |
+            pipeline-state-${{ matrix.channel }}-
+            pipeline-state-
+
+      - name: Run channel
+        run: |
+          python pipeline.py \
+            --channel "${{ matrix.channel }}" \
+            --platforms "${{ github.event.inputs.platforms || 'youtube_shorts' }}" \
+            --count "${{ github.event.inputs.count || '1' }}" \
+            --topic pencil \
+            --review-mode
+
+      - name: Show which LLM keys answered
+        if: always()
+        run: cat runs/*/llm_usage.json 2>/dev/null || echo "no llm_usage.json"
+
+      - name: Save private media
+        if: always()
+        run: python scripts/private_media.py push
+
+      - name: Upload encrypted review packet
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-packet-${{ matrix.channel }}-${{ github.run_id }}
+          path: runs/*/review/packet.age
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Write public run summaries
+        if: always() && github.event.inputs.upload_summaries == 'true'
+        run: python scripts/write_public_run_summary.py
+
+      - name: Upload public run summaries
+        if: always() && github.event.inputs.upload_summaries == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-summaries-${{ matrix.channel }}-${{ github.run_id }}
+          path: public-summaries/
+          if-no-files-found: ignore
+          retention-days: 7

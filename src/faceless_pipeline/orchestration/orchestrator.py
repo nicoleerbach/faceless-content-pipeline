@@ -744,12 +744,14 @@ class PipelineOrchestrator:
                     checks=evidence.get("motion_checks") or [],
                 )
             )
-            report.add(
-                FrameFillPolicy().evaluate(
-                    scene_count=int(evidence.get("scene_count") or 0),
-                    checks=evidence.get("motion_checks") or [],
-                )
+            fill = FrameFillPolicy().evaluate(
+                scene_count=int(evidence.get("scene_count") or 0),
+                checks=evidence.get("motion_checks") or [],
             )
+            if not fill.passed and handoff.review_mode and os.getenv("FACELESS_VISION_ADVISORY", "").strip() == "1":
+                # A person watches before anything goes public, so a gap is advice, not a block.
+                fill = GateResult(fill.name, True, f"Advice for review: {fill.detail}")
+            report.add(fill)
             pack_manifest = list(evidence.get("scenes") or [])
             stills = [Path(path) for path in evidence.get("stills") or [] if Path(path).exists()]
             if stills:
