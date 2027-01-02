@@ -34,7 +34,11 @@ from faceless_pipeline.orchestration.handoff import (
 )
 from faceless_pipeline.orchestration.retry import with_retries
 from faceless_pipeline.quality.domain.model import GateResult, QualityReport, SourceCitation
-from faceless_pipeline.quality.domain.render_evidence import MotionReadabilityPolicy, StyleReferencePolicy
+from faceless_pipeline.quality.domain.render_evidence import (
+    FrameFillPolicy,
+    MotionReadabilityPolicy,
+    StyleReferencePolicy,
+)
 from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
 from faceless_pipeline.quality.domain.services import (
     CadencePolicy,
@@ -736,6 +740,12 @@ class PipelineOrchestrator:
             evidence = _load_render_evidence(cut.evidence_path)
             report.add(
                 MotionReadabilityPolicy().evaluate(
+                    scene_count=int(evidence.get("scene_count") or 0),
+                    checks=evidence.get("motion_checks") or [],
+                )
+            )
+            report.add(
+                FrameFillPolicy().evaluate(
                     scene_count=int(evidence.get("scene_count") or 0),
                     checks=evidence.get("motion_checks") or [],
                 )

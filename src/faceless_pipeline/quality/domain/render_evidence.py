@@ -40,6 +40,30 @@ class MotionReadabilityPolicy:
         return GateResult(self.name, True, f"Headlines stay readable while all {scene_count} scenes animate.")
 
 
+class FrameFillPolicy:
+    """The picture fills the space under the headline: no big band of empty paper between them (issue #35)."""
+
+    name = "pack_fill"
+
+    def evaluate(self, *, scene_count: int, checks: Sequence[dict[str, Any]]) -> GateResult:
+        if scene_count <= 0:
+            return GateResult(self.name, False, "The render reported no scenes, so frame fill was not checked.")
+        by_scene: dict[int, dict[str, Any]] = {}
+        for item in checks:
+            try:
+                by_scene[int(item["scene"])] = item
+            except (KeyError, TypeError, ValueError):
+                continue
+        unmeasured = [index for index in range(1, scene_count + 1) if by_scene.get(index, {}).get("fills_frame") is None]
+        if unmeasured:
+            return GateResult(self.name, False, f"Frame fill was not measured in scene {', '.join(map(str, unmeasured))}.")
+        gaps = [index for index, item in sorted(by_scene.items()) if item.get("fills_frame") is not True]
+        if gaps:
+            scenes = ", ".join(map(str, gaps))
+            return GateResult(self.name, False, f"Empty space between the headline and the picture in scene {scenes}.")
+        return GateResult(self.name, True, f"The picture fills the space under the headline in all {scene_count} scenes.")
+
+
 class StyleReferencePolicy:
     """A pack that declares reference frames can't quietly skip the style match in a live run."""
 

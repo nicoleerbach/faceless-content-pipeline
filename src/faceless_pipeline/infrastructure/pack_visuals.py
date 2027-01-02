@@ -39,6 +39,9 @@ def cutout_sidecar(clip_path: Path) -> Path:
 
 
 BOTTOM_ANCHORED = {"hand_reveal", "accent_disc"}
+# Layouts whose photo has to fill the tall space under the headline, and how wide it may be.
+TALL_LAYOUTS = {"hand_reveal", "accent_disc", "hero_drop", "count_up", "stamp"}
+MAX_WIDE_RATIO = 1.25
 
 
 def _topic(pack: StylePack, need: VisualNeed):
@@ -56,12 +59,13 @@ def image_prompt(pack: StylePack, need: VisualNeed) -> str:
     subject = need.query.strip() or need.visual_prompt.strip() or "the object"
     if need.layout in BOTTOM_ANCHORED:
         framing = (
-            "The subject is large and fills most of the frame. Hands or forearms may enter from the bottom "
-            "edge; nothing else touches the edges."
+            "Tall portrait composition: the subject is large and fills the picture from near the top down to "
+            "the bottom. Hands or forearms may enter from the bottom edge; nothing else touches the edges."
         )
     else:
         framing = (
-            "The subject is large and fills most of the frame, and all of it fits inside the frame with a "
+            "Tall portrait composition: the subject is large and fills most of the picture from top to bottom, "
+            "and all of it fits inside the frame with a "
             "green margin on every side: nothing is cut off by the edges. If hands are shown, show them whole, "
             "ending at the shirt cuffs."
         )
@@ -129,6 +133,13 @@ class PackStillProvider:
                 cutout, line=need.overlay_text or need.query, subject=need.query, topic=topic
             )
             verdict.update({"query": need.query, "attempt": attempt + 1})
+            if need.layout in TALL_LAYOUTS and cutout.width > cutout.height * MAX_WIDE_RATIO:
+                # A wide picture leaves empty paper above or below it in the tall frame (issue #35).
+                verdict["score"] = min(float(verdict["score"]), 0.6)
+                verdict["problem"] = (
+                    "The picture is too wide for the tall frame: make the subject tall, filling the picture "
+                    "from top to bottom."
+                )
             self.reviews.append(verdict)
             logger.info(
                 "Picture check %s (try %d): %.2f %s",

@@ -210,3 +210,35 @@ def test_a_subject_cut_by_the_frame_edge_fades_out_instead_of_ending_in_a_hard_l
     assert hard.getpixel((hard.width // 2, hard.height - 3))[3] > 200
     assert soft.getpixel((soft.width // 2, soft.height - 3))[3] < 40
     assert soft.getpixel((soft.width // 2, soft.height // 3))[3] > 200
+
+
+def test_a_wide_picture_for_a_tall_layout_is_made_again(monkeypatch, tmp_path, repo_root):
+    from faceless_pipeline.shared_kernel.media import FrameSize
+    from faceless_pipeline.stylepacks import load_style_pack
+
+    monkeypatch.setenv("HIGGSFIELD_API_KEY", "id:secret")
+    pack = load_style_pack("how_its_made", repo_root)
+    prompts = []
+
+    def wide_still(token, prompt, **kwargs):
+        prompts.append(prompt)
+        image = Image.new("RGB", (200, 100), (0, 177, 64))
+        for x in range(10, 190):
+            for y in range(30, 70):
+                image.putpixel((x, y), (60, 60, 60))
+        buffer = io.BytesIO()
+        image.save(buffer, format="PNG")
+        return buffer.getvalue()
+
+    monkeypatch.setattr(pack_visuals, "higgsfield_still", wide_still)
+    monkeypatch.setattr(pack_visuals.PackStillProvider, "_style_reference_url", lambda self, token: "")
+    provider = pack_visuals.PackStillProvider(pack, reviewer=_AlwaysGood())
+    provider.acquire(_need(layout="hero_drop"), tmp_path, FrameSize(1080, 1920))
+    assert len(prompts) == 2
+    assert "too wide for the tall frame" in prompts[1]
+    assert "Tall portrait composition" in prompts[0]
+
+
+class _AlwaysGood:
+    def review(self, cutout, *, line, subject, topic):
+        return {"score": 0.95, "problem": ""}

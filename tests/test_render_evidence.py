@@ -3,7 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from faceless_pipeline.quality.domain.render_evidence import MotionReadabilityPolicy, StyleReferencePolicy
+from faceless_pipeline.quality.domain.render_evidence import (
+    FrameFillPolicy,
+    MotionReadabilityPolicy,
+    StyleReferencePolicy,
+)
 
 
 def _checks(count, **overrides):
@@ -86,3 +90,16 @@ def test_pack_render_resolves_from_the_project_root_and_leaves_no_stale_frames(r
     assert len(evidence["stills"]) == 2
     assert not (work / "stills" / "scene_02.png").exists()  # scene 3 of the first render is gone
     assert MotionReadabilityPolicy().evaluate(scene_count=2, checks=evidence["motion_checks"]).passed
+
+
+def test_frame_fill_fails_a_scene_with_empty_space_under_the_headline():
+    checks = [{"scene": 1, "fills_frame": True}, {"scene": 2, "fills_frame": False, "headline_gap": 0.2}]
+    result = FrameFillPolicy().evaluate(scene_count=2, checks=checks)
+    assert not result.passed
+    assert "scene 2" in result.detail
+    assert FrameFillPolicy().evaluate(scene_count=2, checks=[{"scene": 1, "fills_frame": True}, {"scene": 2, "fills_frame": True}]).passed
+
+
+def test_frame_fill_never_passes_without_a_measurement():
+    assert not FrameFillPolicy().evaluate(scene_count=1, checks=[{"scene": 1}]).passed
+    assert not FrameFillPolicy().evaluate(scene_count=0, checks=[]).passed

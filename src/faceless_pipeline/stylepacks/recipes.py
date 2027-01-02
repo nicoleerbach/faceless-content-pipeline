@@ -131,6 +131,8 @@ class Recipe:
     name = "recipe"
     # True when the recipe's items may pass behind the headline.
     crosses_text = False
+    # True when moving copies fill the space under the headline, so no gap is measured.
+    fills_by_motion = False
 
     def draw(self, canvas: Image.Image, ctx: SceneContext, t: float) -> None:
         raise NotImplementedError
@@ -149,8 +151,9 @@ class HeroDrop(Recipe):
 
     def _rest(self, ctx: SceneContext) -> tuple[Image.Image, int, int]:
         x0, y0, x1, y1 = ctx.region
-        image = ctx.fitted("hero", int((x1 - x0) * 0.84), int((y1 - y0) * 0.78))
-        return image, (ctx.width - image.width) // 2, y0 + ((y1 - y0) - image.height) // 2
+        image = ctx.fitted("hero", int((x1 - x0) * 1.15), int((y1 - y0) * 0.97))
+        # Any space left over goes mostly below, so the photo sits close under the headline.
+        return image, (ctx.width - image.width) // 2, y0 + int(((y1 - y0) - image.height) * 0.25)
 
     def draw(self, canvas, ctx, t):
         image, x, rest_y = self._rest(ctx)
@@ -175,7 +178,8 @@ class HandReveal(Recipe):
 
     def _rest(self, ctx):
         x0, y0, x1, y1 = ctx.region
-        image = ctx.fitted("hand", int(ctx.width * 0.96), int((ctx.height - y0) * 0.98))
+        # Fill the height under the headline; a wide photo may run past the side edges a little.
+        image = ctx.fitted("hand", int(ctx.width * 1.32), int((ctx.height - y0) * 1.0))
         return image, (ctx.width - image.width) // 2, ctx.height - image.height + int(image.height * 0.03)
 
     def draw(self, canvas, ctx, t):
@@ -186,7 +190,7 @@ class HandReveal(Recipe):
 
     def settled_box(self, ctx):
         image, x, y = self._rest(ctx)
-        return (x, y, x + image.width, min(ctx.height, y + image.height))
+        return (max(0, x), y, min(ctx.width, x + image.width), min(ctx.height, y + image.height))
 
 
 class AccentDisc(Recipe):
@@ -260,7 +264,7 @@ class TickRing(Recipe):
                 fill=ctx.pop_color(),
                 width=12,
             )
-        image = ctx.fitted("dial", int(radius * 1.45), int(radius * 1.45))
+        image = ctx.fitted("dial", int(radius * 1.6), int(radius * 1.6))
         pop = ease_out_back(t / 0.3, 1.3)
         scaled = _scaled(image, 0.6 + 0.4 * pop)
         _paste(canvas, scaled, cx - scaled.width // 2, cy - scaled.height // 2)
@@ -311,6 +315,8 @@ class RainPile(Recipe):
 
     name = "rain_pile"
     crosses_text = True
+    # Copies keep falling through the space above the heap, so it is never empty paper.
+    fills_by_motion = True
 
     def _plan(self, ctx):
         if "rain" in ctx.cache:
@@ -319,10 +325,12 @@ class RainPile(Recipe):
         size = int(150 * ctx.scale)
         items = []
         # A loose heap: fuller in the middle, scattered at the edges.
-        for _ in range(70):
+        # The heap rises most of the way up to the headline, so the frame stays full (issue #35).
+        peak = (ctx.height - ctx.region[1]) * 0.86
+        for _ in range(84):
             x = int(rng.uniform(-size * 0.3, ctx.width - size * 0.7))
             centre = 1 - abs((x + size / 2) / ctx.width - 0.5) * 1.2
-            height = size * (1.2 + 2.6 * max(centre, 0.15))
+            height = max(peak - size, size) * (0.3 + 0.7 * max(centre, 0.15))
             y = int(ctx.height - size * 0.7 - rng.uniform(0, height))
             items.append((x, y, float(rng.uniform(0.0, 1.0)) + (ctx.height - y) / ctx.height * 0.6))
         airborne = [
@@ -378,7 +386,7 @@ class CountUp(Recipe):
 
 
 class DayRow(Recipe):
-    """A row of day circles pops in while the object rolls across them.
+    """A row of day circles pops in under a large photo of the object.
 
     A week shows seven circles, M to S. A line about two to six days (the hero
     number, or a word like "three") shows that many numbered circles instead,
@@ -401,7 +409,9 @@ class DayRow(Recipe):
         gap = int(diameter * 0.16)
         total = count * diameter + (count - 1) * gap
         left = (ctx.width - total) // 2
-        y = y0 + int((y1 - y0) * 0.62)
+        # A count of days puts the circles low, with the photo filling the space above them.
+        share = 0.80
+        y = y0 + int((y1 - y0) * share)
         return diameter, gap, left, y
 
     def draw(self, canvas, ctx, t):
@@ -423,40 +433,26 @@ class DayRow(Recipe):
             draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=circle)
             if grow > 0.8:
                 draw.text((cx, cy), label, font=font, fill=letter, anchor="mm")
-        if labels != self.labels:
-            # A count of days: the photo stands large above the numbered circles
-            # instead of rolling, since most objects (a mixer, a kiln) don't roll.
-            x0, y0, x1, _ = ctx.region
-            photo = ctx.fitted(
-                "stand", int((x1 - x0) * 0.84 / ctx.scale), int(max(y - y0 - 40, 80) / ctx.scale)
-            )
-            rise = ease_out_cubic(t / 0.35)
-            _paste(
-                canvas,
-                photo,
-                (ctx.width - photo.width) // 2,
-                y - 28 - photo.height + int((1 - rise) * 60),
-                alpha=rise,
-            )
-            return
-        ball = ctx.fitted("roll", int(diameter * 1.35), int(diameter * 1.35))
-        roll_start = 3 * ctx.beat * 0.5
-        progress = ease_out_cubic((t - roll_start) / max(ctx.duration - roll_start - 0.2, 0.3))
-        if t >= roll_start:
-            span = (len(labels) - 1) * (diameter + gap)
-            x = left + diameter // 2 + span * progress - ball.width // 2
-            angle = -progress * 720
-            rotated = ball.rotate(angle, resample=Image.Resampling.BICUBIC, expand=False)
-            _paste(canvas, rotated, int(x), y - ball.height + 6)
+        photo, px, py = self._photo(ctx, y)
+        rise = ease_out_cubic(t / 0.35)
+        _paste(canvas, photo, px, py + int((1 - rise) * 60), alpha=rise)
+
+    def _photo(self, ctx, y):
+        """The photo stands large above the circles and fills the frame (issue #35).
+
+        It no longer rolls small across them: most objects (a mixer, a kiln) don't roll.
+        """
+
+        x0, y0, x1, _ = ctx.region
+        photo = ctx.fitted("stand", int((x1 - x0) * 0.9 / ctx.scale), int(max(y - y0 - 36, 80) / ctx.scale))
+        return photo, (ctx.width - photo.width) // 2, y - 28 - photo.height
 
     def settled_box(self, ctx):
         count = len(self._labels(ctx))
         diameter, gap, left, y = self._geometry(ctx)
-        if self._labels(ctx) != self.labels:
-            x0, y0, x1, _ = ctx.region
-            return (x0 + int((x1 - x0) * 0.08), y0, x1 - int((x1 - x0) * 0.08), y + diameter)
-        ball = int(diameter * 1.35)
-        return (left - ball // 2, y - ball, left + count * diameter + (count - 1) * gap + ball // 2, y + diameter)
+        photo, px, py = self._photo(ctx, y)
+        row_right = left + count * diameter + (count - 1) * gap
+        return (min(left, px), py, max(row_right, px + photo.width), y + diameter)
 
 
 _WORD_NUMBERS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
@@ -512,7 +508,7 @@ class Layers(Recipe):
         x0, y0, x1, y1 = ctx.region
         cx, cy = ctx.width // 2, y0 + int((y1 - y0) * 0.45)
         count = ctx.value if ctx.value and 2 <= ctx.value <= 8 else 4
-        base = int(min(x1 - x0, y1 - y0) * 0.20 * ctx.scale)
+        base = int(min(x1 - x0, y1 - y0) * 0.22 * ctx.scale)
         step = int(base * 0.32)
         draw = ImageDraw.Draw(canvas)
         colors = [ctx.pop_color(), ctx.ink_on_background()]
@@ -523,14 +519,14 @@ class Layers(Recipe):
             grow = ease_out_back((t - appear) / 0.25, 1.2)
             r = int((base + step * (index + 1)) * grow)
             draw.ellipse((cx - r, cy - r, cx + r, cy + r), outline=colors[index % 2], width=14)
-        image = ctx.fitted("core", base * 2, base * 2)
+        image = ctx.fitted("core", int(base * 2.5 / ctx.scale), int(base * 2.5 / ctx.scale))
         _paste(canvas, image, cx - image.width // 2, cy - image.height // 2)
 
     def settled_box(self, ctx):
         x0, y0, x1, y1 = ctx.region
         cx, cy = ctx.width // 2, y0 + int((y1 - y0) * 0.45)
         count = ctx.value if ctx.value and 2 <= ctx.value <= 8 else 4
-        base = int(min(x1 - x0, y1 - y0) * 0.20 * ctx.scale)
+        base = int(min(x1 - x0, y1 - y0) * 0.22 * ctx.scale)
         r = base + int(base * 0.32) * count + 8
         return (cx - r, cy - r, cx + r, cy + r)
 

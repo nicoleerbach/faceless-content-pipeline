@@ -27,6 +27,8 @@ class LlmVisionReviewer:
             + ". Scores are 0 to 1. photoreal_subject is true only when the main subject is a real "
             "photograph or photoreal generated image of the beat, not a flat vector or icon. "
             "text_readable is true only when every on-screen word is fully visible and unobstructed. "
+            "Lower overall_score when a wide band of empty background sits between the headline and the "
+            "picture, or the picture leaves much of the frame empty. "
             + (
                 "The second image is a reference frame of the channel's target style. style_score is how "
                 "closely the first frame matches it: palette, type treatment, photo cutout look, layout "

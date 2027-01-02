@@ -11,7 +11,14 @@ from faceless_pipeline.stylepacks.imaging import grayscale_keep_accent, remove_b
 from faceless_pipeline.stylepacks.model import parse_style_pack
 from faceless_pipeline.stylepacks.music import estimate_bpm, load_tracks, placeholder_track
 from faceless_pipeline.stylepacks.recipes import RECIPES, suggest_recipe
-from faceless_pipeline.stylepacks.render import build_scenes, check_scene, contrast_ratio, render_pack_video
+from faceless_pipeline.stylepacks.render import (
+    MAX_HEADLINE_GAP,
+    build_scenes,
+    check_scene,
+    contrast_ratio,
+    headline_gap,
+    render_pack_video,
+)
 from faceless_pipeline.stylepacks.typeset import split_hero
 
 
@@ -175,11 +182,8 @@ def test_day_row_shows_as_many_days_as_the_line_says(pack, tmp_path, hero, value
     for t in (0.0, state.duration * 0.5, state.duration - 0.01):
         recipe.draw(canvas, state.context, t)
     assert check_scene(state, 1080, 1920) == []
-    if labels[0] == "1":
-        # A count of days shows the photo large above the circles, not rolled small across them.
-        x0, y0, x1, y1 = recipe.settled_box(state.context)
-        assert (x1 - x0) > 0.6 * (state.context.region[2] - state.context.region[0])
-        assert y0 == state.context.region[1]
+    # The photo stands large above the circles, so no band of empty paper sits under the headline.
+    assert headline_gap(state) <= MAX_HEADLINE_GAP
 
 
 def test_placeholder_groove_sits_on_its_tempo(tmp_path):
@@ -270,3 +274,17 @@ def test_header_names_the_finished_object_even_when_a_beat_names_a_part(pack):
     assert _object_name(scenes, pack) == "pencil"
     assert _object_name([{"text": "A kettle gets a spout", "hero_object": "kettle"}], pack) == "kettle"
     assert _object_name([], pack) == "object"
+
+
+@pytest.mark.parametrize("layout", ["hero_drop", "hand_reveal", "count_up", "stamp", "accent_disc", "layers", "day_row"])
+def test_the_picture_fills_the_space_under_the_headline(pack, tmp_path, layout):
+    # A square stand-in photo, as the pack asks the generator for tall ones (issue #35).
+    scenes = [{"text": "Each slat gets eight grooves", "impact_word": "eight", "layout": layout, "hero_object": "pencil"}]
+    grid = plan_beat_grid(
+        [5], bpm=120, downbeat_sec=0, end_hit_sec=None, track_end_sec=None, target_sec=3, min_beats=4, max_beats=6, tail_sec=0.5
+    )
+    (state,) = build_scenes(
+        pack=pack, scenes=scenes, palette=pack.palette.for_topic("pencil"), grid=grid, width=1080, height=1920, work_dir=tmp_path
+    )
+    assert check_scene(state, 1080, 1920) == []
+    assert headline_gap(state) <= MAX_HEADLINE_GAP

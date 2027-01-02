@@ -45,6 +45,8 @@ SAFE_BOTTOM = 420
 SAFE_SIDE = 64
 MIN_CONTRAST = 3.0
 MAX_TEXT_CLUTTER = 0.22
+# Largest band of empty paper allowed between the headline and the picture, as a share of the height.
+MAX_HEADLINE_GAP = 0.10
 
 
 @dataclass
@@ -126,7 +128,8 @@ def build_scenes(
         else:
             field_text = readable_on(colors[role], colors["paper"], colors["ink"])
             setup_color = hero_color = field_text
-        region_top = max(pack.type.text_bottom, layout.box[3] + 56)
+        # The picture starts right under the headline as set, not under the tallest possible headline.
+        region_top = layout.box[3] + 44
         cutout = _scene_cutout(pack, scene, palette, work_dir, index)
         value = scene.get("counter_value")
         if value is None:
@@ -394,6 +397,16 @@ def check_scene(state: SceneState, width: int, height: int) -> list[str]:
     return issues
 
 
+def headline_gap(state: SceneState) -> float:
+    """Share of the frame height left empty between the headline and the settled picture."""
+
+    recipe = RECIPES[state.recipe_name]
+    if recipe.fills_by_motion:
+        return 0.0
+    top = recipe.settled_box(state.context)[1]
+    return max(0.0, top - state.layout.box[3]) / state.context.height
+
+
 def text_clutter(frame: Image.Image, state: SceneState) -> float:
     """Share of the headline box covered by artwork rather than paper or type."""
 
@@ -456,6 +469,8 @@ def render_pack_video(
                 "scale": round(state.context.scale, 3),
                 "mid_motion_text_clutter": round(clutter, 3),
                 "mid_motion_ok": clutter <= MAX_TEXT_CLUTTER,
+                "headline_gap": round(headline_gap(state), 3),
+                "fills_frame": headline_gap(state) <= MAX_HEADLINE_GAP,
             }
         )
     _contact_sheet(stills, stills_dir / "contact_sheet.jpg")

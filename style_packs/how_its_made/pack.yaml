@@ -83,7 +83,8 @@ images:
     Show each part exactly as it is at that step: a part made before the final stage has none of the finished
     object's features. Isolated on a flat, evenly lit, solid chroma-key green background (#00B140). No shadow,
     no text, no logo.
-  aspect_ratio: "1:1"
+  # Tall pictures fill the tall space under the headline (issue #35).
+  aspect_ratio: "3:4"
   treatment: grayscale_keep_accent
   # Higgsfield API, Muse Image 2.0: $0.01 per image from the API's prepaid balance.
   model: meta/muse-image-2.0/text-to-image
