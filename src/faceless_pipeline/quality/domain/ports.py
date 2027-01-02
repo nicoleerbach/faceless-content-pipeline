@@ -25,3 +25,16 @@ class TopicArchive(Protocol):
 class VisionReviewer(Protocol):
     def review_frame(self, *, image_path: Path, beat_text: str, topic_title: str) -> dict:
         ...
+
+
+class QualityFrames(Protocol):
+    def sample(self, *, video_path: Path, beat_count: int, duration: float, destination_dir: Path) -> list[Path]:
+        ...
+
+    def measure(self, image_path: Path, scene: dict) -> dict:
+        ...
+
+
+class ClipUsage(Protocol):
+    def recent_counts(self, window: int) -> dict:
+        ...

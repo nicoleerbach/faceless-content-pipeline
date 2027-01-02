@@ -19,3 +19,21 @@ class ScriptJudge(Protocol):
 class AnalyticsReader(Protocol):
     def fetch(self, *, video_id: str, window: str) -> PublishedMetrics:
         """Return post-publish metrics, or a degraded status."""
+
+
+class TextSimilarity(Protocol):
+    def score(self, left: str, right: str) -> float: ...
+
+
+class ReferenceFidelityResult(Protocol):
+    @property
+    def passed(self) -> bool: ...
+
+    @property
+    def detail(self) -> str: ...
+
+
+class ReferenceFidelity(Protocol):
+    def evaluate(
+        self, *, beats: list[dict], reference: dict, similarity: TextSimilarity
+    ) -> ReferenceFidelityResult: ...

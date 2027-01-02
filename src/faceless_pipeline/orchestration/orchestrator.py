@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Iterable
-from dataclasses import asdict, replace
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -12,13 +12,10 @@ from faceless_pipeline.assets.application.sharing import ANY_SHOT, PACK, PackInp
 from faceless_pipeline.config.loader import ConfigCatalog, load_catalog
 from faceless_pipeline.config.schemas import PlatformAccountConfig
 from faceless_pipeline.config.style_picker import choose_style
-from faceless_pipeline.evaluation.application.evaluate_cut import EvaluateCut
+from faceless_pipeline.evaluation.application.destination import DestinationEvaluationInput
 from faceless_pipeline.evaluation.application.rubric import merge_rubric
 from faceless_pipeline.evaluation.domain.model import EvaluationReport
 from faceless_pipeline.infrastructure.composition import PipelineServices
-from faceless_pipeline.infrastructure.eval_judge import HeuristicJudge, LlmJudge
-from faceless_pipeline.infrastructure.media_probe import FfmpegMediaProbe, sample_frames
-from faceless_pipeline.infrastructure.frame_sampler import measure_frame_layout, sample_beat_frames
 from faceless_pipeline.infrastructure.review_packet import write_public_job_summary, write_review_packet
 from faceless_pipeline.infrastructure.run_lock import RunLock
 from faceless_pipeline.infrastructure.run_settings import RunSettings, openness
@@ -45,21 +42,15 @@ from faceless_pipeline.publishing.domain.model import (
     PublicationPlan,
     upload_provider,
 )
-from faceless_pipeline.quality.domain.model import GateResult, QualityReport, SourceCitation
-from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
-from faceless_pipeline.quality.domain.services import (
-    CadencePolicy,
-    DisclosurePolicy,
-    FactSupportPolicy,
-    NoveltyPolicy,
-    StoryStructurePolicy,
-    VisualVarietyPolicy,
+from faceless_pipeline.quality.application.assess_destination import DestinationQualityInput, DestinationQualityResult
+from faceless_pipeline.quality.application.assess_reference import ReferenceQualityInput
+from faceless_pipeline.quality.application.report_run import (
+    DestinationAssessment,
+    QualityReportInput,
+    write_quality_report,
 )
-from faceless_pipeline.quality.domain.visual_gates import (
-    SubjectRealismPolicy,
-    TextLayoutPolicy,
-    VisionReviewPolicy,
-)
+from faceless_pipeline.quality.domain.model import SourceCitation
+from faceless_pipeline.quality.domain.services import CadencePolicy
 from faceless_pipeline.scripting.application.acl import topic_from_brief_payload
 from faceless_pipeline.shared_kernel.errors import (
     ExternalOperationBlocked,
@@ -544,18 +535,14 @@ class PipelineOrchestrator:
         brief = json.loads(Path(handoff.research.brief_path).read_text(encoding="utf-8"))
         selected = next(topic for topic in brief["topics"] if topic["topic_id"] == brief["selected_topic_id"])
         reference = selected.get("reference_story") or {}
-        transcript = ""
-        if niche.reference_dir and selected.get("reference_id"):
-            local = self.root / niche.reference_dir / f"{selected['reference_id']}.local.txt"
-            if local.exists():
-                transcript = local.read_text(encoding="utf-8")
-        # Every destination speaks its own script, so each one has to hold.
+        transcript = self._reference_transcript(selected)
         results = {
-            platform: ReferenceFidelityPolicy().evaluate(
-                beats=_read_json(handoff.script.scripts[platform]).get("beats") or [],
-                reference=reference,
-                similarity=self.services.similarity,
-                transcript=transcript,
+            platform: self.services.assess_reference.execute(
+                ReferenceQualityInput(
+                    beats=_read_json(handoff.script.scripts[platform]).get("beats") or [],
+                    reference=reference,
+                    transcript=transcript,
+                )
             )
             for platform in handoff.platforms
         }
@@ -860,12 +847,6 @@ class PipelineOrchestrator:
     def _planned_llm(self) -> str | None:
         return self.settings.planned.llm_model if self.settings.planned else None
 
-    def _live_judge(self) -> LlmJudge:
-        llm = self.services.llm
-        if llm is None:
-            return LlmJudge(model=self._planned_llm())
-        return LlmJudge(model=llm.model, base_url=llm.base_url, before_request=llm.check)
-
     def _art_direction(self) -> str:
         style = self.settings.style
         prompts = " ".join(
@@ -1077,6 +1058,44 @@ class PipelineOrchestrator:
         if not result.passed:
             raise QualityGateFailed(result.detail)
 
+    def _reference_transcript(self, selected: dict) -> str:
+        niche = self.settings.niche
+        if niche.reference_dir and selected.get("reference_id"):
+            local = self.root / niche.reference_dir / f"{selected['reference_id']}.local.txt"
+            if local.exists():
+                return local.read_text(encoding="utf-8")
+        return ""
+
+    def _assess_destination(
+        self,
+        handoff: HandoffDocument,
+        run_dir: Path,
+        platform: str,
+        selected: dict,
+        sources: list[SourceCitation],
+        reviews: list[dict] | None,
+    ) -> DestinationQualityResult:
+        assert handoff.assets is not None and handoff.production is not None
+        script = _read_json(self._script_path(handoff, platform))
+        cut = handoff.production.cuts[platform]
+        data = DestinationQualityInput(
+            script_payload=script,
+            pack=_read_json(handoff.assets.pack_for(platform)),
+            reference=selected.get("reference_story") or {},
+            transcript=self._reference_transcript(selected) if script.get("script_mode") == "reference_story" else "",
+            sources=sources,
+            quality=self.catalog.pipeline.quality,
+            spec=self.settings.specs[platform],
+            edit_template=self.settings.style.edit_template,
+            dry_run=handoff.dry_run,
+            topic_title=handoff.research.selected_title if handoff.research else "",
+            video_path=Path(cut.video_path),
+            duration_sec=float(cut.duration_sec),
+            frames_dir=_destination_dir(handoff, run_dir / "quality", platform) / "frames",
+            reviews=reviews,
+        )
+        return self.services.assess_destination.execute(data)
+
     def _quality(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
         assert handoff.research is not None
         assert handoff.script is not None
@@ -1096,72 +1115,38 @@ class PipelineOrchestrator:
             )
             for item in selected.get("sources") or []
         ]
-        report = QualityReport(
-            run_id=handoff.run_id,
-            sources=sources,
-            script_text=_spoken(_read_json(handoff.script.scripts[handoff.platforms[0]])),
-            topic_title=handoff.research.selected_title,
-        )
-        short = self._short_cuts(handoff)
-        if handoff.preview:
-            short = f"Preview only, not publishable: {short or 'planned below the minimum length'}"
-        # A dry run held to its minimum is measured like a live one. A preview is reported as short.
-        report.add(
-            GateResult(
-                "minimum_length",
-                not short,
-                short or "Every finished cut is long enough",
-                blocking=not handoff.preview,
-            )
-        )
         report_path = run_dir / "quality" / "report.json"
         earlier = _read_json(report_path).get("destinations") or {} if handoff.quality and report_path.exists() else {}
         too_short = [] if handoff.preview else self._too_short(handoff)
-        destinations: dict[str, dict] = {}
-        # Each destination has its own cut and platform rules, also when it shares an asset pack.
+        assessments: list[DestinationAssessment] = []
+        # Evidence and cached reviews remain bound to each destination.
         for platform in handoff.platforms:
             evidence = digest_of(self._evidence(handoff, platform))
             before = earlier.get(platform) or {}
-            # A cut that has not changed since is not sent to the vision model again.
             reviews = before.get("vision_reviews") if before.get("evidence") == evidence else None
-            results, synthetic, reviews = self._check_destination(
-                handoff, run_dir, platform, selected, sources, reviews
-            )
-            destinations[platform] = {
-                "passed": platform not in too_short and all(item.passed or not item.blocking for item in results),
-                "contains_synthetic_media": synthetic,
-                "evidence": evidence,
-                "results": [asdict(item) for item in results],
-                "vision_reviews": reviews,
-            }
-            for result in results:
-                report.add(
-                    replace(
-                        result,
-                        name=_named(handoff, platform, result.name),
-                        detail=_named(handoff, platform, result.detail),
-                    )
+            checked = self._assess_destination(handoff, run_dir, platform, selected, sources, reviews)
+            assessments.append(
+                DestinationAssessment(
+                    platform=platform,
+                    primary=platform == handoff.platforms[0],
+                    too_short=platform in too_short,
+                    evidence=evidence,
+                    assessment=checked,
                 )
-        needs = any(item["contains_synthetic_media"] for item in destinations.values())
-        report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text(
-            json.dumps(
-                {
-                    "run_id": report.run_id,
-                    "passed": report.passed,
-                    "preview": handoff.preview,
-                    "topic_title": report.topic_title,
-                    "script_text": report.script_text,
-                    "sources": [asdict(source) for source in report.sources],
-                    "results": [asdict(result) for result in report.results],
-                    "contains_synthetic_media": needs,
-                    "destinations": destinations,
-                },
-                indent=2,
             )
-            + "\n",
-            encoding="utf-8",
+        written = write_quality_report(
+            QualityReportInput(
+                run_id=handoff.run_id,
+                sources=sources,
+                script_text=_spoken(_read_json(handoff.script.scripts[handoff.platforms[0]])),
+                topic_title=handoff.research.selected_title,
+                preview=handoff.preview,
+                short_detail=self._short_cuts(handoff),
+                destinations=assessments,
+            ),
+            report_path,
         )
+        report, destinations, needs = written.report, written.destinations, written.contains_synthetic_media
         handoff.quality = QualityHandoff(
             report_path=str(report_path),
             passed=report.passed,
@@ -1172,160 +1157,6 @@ class PipelineOrchestrator:
         if not report.passed:
             raise QualityGateFailed("; ".join(item.detail for item in report.blocking_failures()))
         return handoff
-
-    def _check_destination(
-        self,
-        handoff: HandoffDocument,
-        run_dir: Path,
-        platform: str,
-        selected: dict,
-        sources: list[SourceCitation],
-        reviews: list[dict] | None,
-    ) -> tuple[list[GateResult], bool, list[dict] | None]:
-        """The gates on one destination's script, visuals and cut, whether it needs an AI disclosure, and
-        what the vision model said. Reviews that are passed in are used instead of asking again."""
-        assert handoff.script is not None
-        assert handoff.assets is not None
-        assert handoff.production is not None
-        quality = self.catalog.pipeline.quality
-        script_payload = _read_json(self._script_path(handoff, platform))
-        pack = _read_json(handoff.assets.pack_for(platform))
-        script_text = _spoken(script_payload)
-        results: list[GateResult] = []
-        script_mode = str(script_payload.get("script_mode") or "explainer")
-        if script_mode == "reference_story":
-            transcript = ""
-            niche = self.settings.niche
-            if niche.reference_dir and selected.get("reference_id"):
-                local = self.root / niche.reference_dir / f"{selected['reference_id']}.local.txt"
-                if local.exists():
-                    transcript = local.read_text(encoding="utf-8")
-            results.append(
-                ReferenceFidelityPolicy().evaluate(
-                    beats=script_payload.get("beats") or [],
-                    reference=selected.get("reference_story") or {},
-                    similarity=self.services.similarity,
-                    transcript=transcript,
-                )
-            )
-        else:
-            results.append(
-                FactSupportPolicy().evaluate(
-                    beats=script_payload.get("beats") or [],
-                    sources=sources,
-                    overlap_threshold=quality.fact_overlap_threshold,
-                    similarity=self.services.similarity,
-                )
-            )
-        results.append(
-            StoryStructurePolicy().evaluate(
-                beats=script_payload.get("beats") or [],
-                script_mode=str(script_payload.get("script_mode") or "explainer"),
-            )
-        )
-        results.append(
-            NoveltyPolicy().evaluate(
-                text=script_text,
-                past_texts=[
-                    text
-                    for text in self.services.archive.past_scripts()
-                    if text != script_text
-                ],
-                threshold=quality.novelty_threshold,
-                similarity=self.services.similarity,
-                gate_name="script_novelty",
-            )
-        )
-        clip_ids = [clip["clip_id"] for clip in pack.get("clips") or []]
-        results.append(
-            VisualVarietyPolicy().evaluate(
-                clip_ids=clip_ids,
-                recent_counts=self.services.clip_usage.recent_counts(quality.recent_video_window),
-                max_per_video=quality.max_clip_reuse_per_video,
-                max_across_recent=quality.max_clip_reuse_across_recent_videos,
-                line_match_scores=[float(clip.get("line_match_score", 1.0)) for clip in pack.get("clips") or []],
-                min_line_match=quality.min_line_match_score,
-            )
-        )
-        disclosure = DisclosurePolicy()
-        needs = disclosure.needs_disclosure(
-            [clip.get("source", "") for clip in pack.get("clips") or []],
-            [bool(clip.get("realistic_ai")) for clip in pack.get("clips") or []],
-        )
-        results.append(disclosure.evaluate(needs_disclosure=needs, disclosure_set=True))
-        results.append(
-            SubjectRealismPolicy().evaluate(
-                clips=list(pack.get("clips") or []),
-                dry_run=handoff.dry_run,
-            )
-        )
-        spec = self.settings.specs[platform]
-        video_path = Path(handoff.production.cuts[platform].video_path)
-        beats = script_payload.get("beats") or []
-        frames = sample_beat_frames(
-            video_path=video_path,
-            beat_count=max(len(beats), 1),
-            duration=float(handoff.production.cuts[platform].duration_sec),
-            destination_dir=_destination_dir(handoff, run_dir / "quality", platform) / "frames",
-        )
-        scenes = list(pack.get("scenes") or [])
-        layout_frames = []
-        for index, frame_path in enumerate(frames):
-            scene = scenes[index] if index < len(scenes) else {}
-            if self.settings.style.edit_template == "cinematic":
-                measured = measure_frame_layout(frame_path, scene)
-            else:
-                measured = {
-                    "text_boxes": [
-                        {
-                            "x0": 64,
-                            "y0": spec.height - 500,
-                            "x1": spec.width - 64,
-                            "y1": spec.height - 420,
-                            "role": "caption",
-                        }
-                    ],
-                    "subject_boxes": [],
-                    "graphic_boxes": [],
-                    "contrast_ratios": [quality.min_text_contrast],
-                }
-            layout_frames.append(measured)
-        results.append(
-            TextLayoutPolicy().evaluate(
-                frames=layout_frames,
-                width=spec.width,
-                height=spec.height,
-                min_contrast=quality.min_text_contrast,
-            )
-        )
-        if self.services.vision is None and not handoff.dry_run:
-            results.append(
-                VisionReviewPolicy().evaluate(
-                    reviews=[],
-                    min_subject=quality.vision_min_subject,
-                    min_text=quality.vision_min_text,
-                    min_overall=quality.vision_min_overall,
-                )
-            )
-        elif self.services.vision is not None:
-            if reviews is None:
-                reviews = [
-                    self.services.vision.review_frame(
-                        image_path=frame_path,
-                        beat_text=str(beats[index].get("text") or "") if index < len(beats) else "",
-                        topic_title=handoff.research.selected_title if handoff.research else "",
-                    )
-                    for index, frame_path in enumerate(frames)
-                ]
-            results.append(
-                VisionReviewPolicy().evaluate(
-                    reviews=reviews,
-                    min_subject=quality.vision_min_subject,
-                    min_text=quality.vision_min_text,
-                    min_overall=quality.vision_min_overall,
-                )
-            )
-        return results, needs, reviews
 
     def _evaluate(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
         """Scores every destination's own cut. One that passed and has not changed keeps its result."""
@@ -1386,15 +1217,13 @@ class PipelineOrchestrator:
             selected = next(topic for topic in brief["topics"] if topic["topic_id"] == brief["selected_topic_id"])
             reference = selected.get("reference_story") or {}
         destination_dir = _destination_dir(handoff, run_dir / "evaluation", platform)
-        frames = sample_frames(video_path, destination_dir / "frames")
-        judge = HeuristicJudge() if handoff.dry_run or self.services.dry_run else self._live_judge()
-        return EvaluateCut(FfmpegMediaProbe(), judge, self.services.similarity).execute(
+        data = DestinationEvaluationInput(
             run_id=handoff.run_id,
             channel=handoff.channel,
             style_id=handoff.style,
             video_path=video_path,
             script_payload=script_payload,
-            scenes=list(pack.get("scenes") or []),
+            pack=pack,
             palette=handoff.palette,
             style={
                 "caption_size": style.caption.font_size,
@@ -1404,12 +1233,12 @@ class PipelineOrchestrator:
             spec=spec.model_dump(),
             rubric=self._rubric(handoff),
             reference=reference,
-            captions=_caption_cues(Path(pack["captions_path"])),
-            voice_duration=_voice_duration(Path(pack["voiceover_path"])),
-            frame_paths=frames,
             destination_dir=destination_dir,
             dry_run=handoff.dry_run,
         )
+        return self.services.evaluate_destination(
+            dry_run=handoff.dry_run or self.services.dry_run, planned_model=self._planned_llm()
+        ).execute(data)
 
     def _retry_weakest(self, handoff: HandoffDocument, run_dir: Path, store: HandoffStore) -> HandoffDocument:
         rubric = self.catalog.evaluation.get("defaults") or {}
@@ -1606,40 +1435,3 @@ def _eval_failure(handoff: HandoffDocument) -> str:
         if not item.get("passed")
     ]
     return "Evaluation failed: " + "; ".join(failed[:4])
-
-
-def _caption_cues(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    cues: list[dict] = []
-    blocks = path.read_text(encoding="utf-8").strip().split("\n\n")
-    for block in blocks:
-        lines = [line for line in block.splitlines() if line.strip()]
-        timing = next((line for line in lines if "-->" in line), "")
-        if not timing:
-            continue
-        start_raw, end_raw = [part.strip() for part in timing.split("-->")]
-        cues.append({"start": _srt_seconds(start_raw), "end": _srt_seconds(end_raw)})
-    return cues
-
-
-def _srt_seconds(value: str) -> float:
-    hours, minutes, rest = value.replace(",", ".").split(":")
-    return int(hours) * 3600 + int(minutes) * 60 + float(rest)
-
-
-def _voice_duration(path: Path) -> float:
-    if not path.exists():
-        return 0.0
-    import subprocess
-
-    result = subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    try:
-        return float(result.stdout.strip())
-    except ValueError:
-        return 0.0

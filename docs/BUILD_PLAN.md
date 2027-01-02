@@ -1,6 +1,6 @@
 # Reusable video pipeline · local build ledger
 
-**Status — C0–C2 committed through 7ae7e48. Phase 1.1 is in progress. C3 not started.** See the latest C2.1 checkpoint and tracked open items.
+**Status — C0–C2 committed through 7ae7e48. Phase 1.1 is in progress. C3 not started.** See the latest C2.2 checkpoint and tracked open items.
 
 ## Working agreement
 
@@ -600,7 +600,7 @@ providers. Complete and locally commit one verified checkpoint at a time.
   prevent cross-context domain dependencies except documented existing edges,
   protect the shared kernel, and prevent new application-to-adapter edges.
   Document exact existing exceptions. No arbitrary file-size rules.
-- [ ] **C2.2 · Quality and Evaluation extraction.** Move per-destination
+- [x] **C2.2 · Quality and Evaluation extraction.** Move per-destination
   assessment and evaluation execution to their owning applications; compose
   adapters at the root. Preserve policies, evidence, retries and results.
 - [ ] **C2.3 · Publishing eligibility extraction.** Move eligibility and evidence
@@ -648,3 +648,37 @@ application imports fail. No size limits or production behavior changes.
 
 **Next action.** Stop for checkpoint review. C2.2 is the next extraction only
 after approval. Re-read this ledger and the architecture documentation on resume.
+
+## C2.2 checkpoint · 2027-01-01
+
+**Scope.** Extracted Quality's per-destination script/visual assessment,
+reference check and report assembly; Evaluation now owns cut execution and
+media evidence reading. Composition chooses the frame, media and judge
+adapters. Orchestration retains handoff translation, evidence binding,
+cached-review selection, stage progression and selective retry coordination.
+No publication code changed. C2.3 and C3 have not started.
+
+**Ownership.** Reference fidelity remains a Quality policy. Evaluation calls
+it through an Evaluation-owned port wired at composition, removing the
+Evaluation-to-Quality domain import and its exception. The Research citation
+and Analytics handoff exceptions remain unchanged; no new exceptions.
+
+**Size.** `orchestrator.py`: 1,645 → 1,437 lines (−208). This is a count, not an
+architectural size constraint.
+
+| Verification | Result |
+|---|---|
+| Final relevant offline regression selection, Python 3.12, OS network denied | 170 passed, 3 existing pytest warnings, 206.61s |
+| Architecture checks | Passed in the final selection; one resolved exception removed |
+| Additional content-planning and reference regression selection | 103 passed before final report extraction |
+| Direct comparison with C2.1 implementation, synthetic offline fixtures | 24 Quality assessments, 12 Quality reports, 12 Evaluation script decisions matched |
+| Ruff 0.17.8, full src/tests vs C2.1 | 1 existing I001 → 0; no new diagnostics |
+
+The original test shell lacked FFmpeg on PATH; the final run used the existing
+C2 toolchain and OS-level network denial. No live provider, upload or paid
+operation was used. An offline composition also refuses to construct a live
+judge if given a contradictory caller flag. Full-suite verification remains
+C2.5; live-provider behavior was not exercised.
+
+**Next action.** Stop for C2.2 review. C2.3 is the next checkpoint only after
+approval. Re-read this ledger and the architecture guide on resume.

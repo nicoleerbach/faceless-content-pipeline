@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from faceless_pipeline.evaluation.domain.model import EvalCheck
-from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
+from faceless_pipeline.evaluation.domain.ports import ReferenceFidelity, TextSimilarity
 
 
 class TechnicalEvalPolicy:
@@ -160,12 +160,13 @@ class ScriptEvalPolicy:
         *,
         beats: list[dict],
         reference: dict,
-        similarity,
+        similarity: TextSimilarity,
         rubric: dict,
+        fidelity: ReferenceFidelity,
     ) -> EvalCheck:
         if not rubric.get("require_reference_order", True) or not reference:
             return EvalCheck("script_reference", True, 1.0, "No reference rubric required.", "script")
-        result = ReferenceFidelityPolicy().evaluate(beats=beats, reference=reference, similarity=similarity)
+        result = fidelity.evaluate(beats=beats, reference=reference, similarity=similarity)
         return EvalCheck(
             "script_reference",
             result.passed,

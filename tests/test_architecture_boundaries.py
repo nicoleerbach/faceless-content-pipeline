@@ -19,11 +19,6 @@ DOMAIN_EXCEPTIONS = {
         "faceless_pipeline.quality.domain.model",
         "SourceCitation",
     ),
-    (
-        "faceless_pipeline.evaluation.domain.services",
-        "faceless_pipeline.quality.domain.reference_fidelity",
-        "ReferenceFidelityPolicy",
-    ),
 }
 APPLICATION_EXCEPTIONS = {
     (

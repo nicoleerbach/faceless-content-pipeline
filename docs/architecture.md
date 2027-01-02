@@ -347,12 +347,10 @@ not import infrastructure, interfaces, orchestration or tools. These are
 static import checks, not a guarantee against dynamic imports or runtime
 coupling. No file-size limit is imposed.
 
-Three pre-existing exceptions are pinned to exact source, target and symbol:
+Two remaining pre-existing exceptions are pinned to exact source, target and symbol:
 
 - Research domain `TopicCandidate` imports Quality's `SourceCitation`.
   This is an existing shared evidence shape, not permission for new coupling.
-- Evaluation domain imports Quality's `ReferenceFidelityPolicy`. Review
-  ownership at C2.2 rather than widening the exception.
 - Analytics application's `RecordRun` imports orchestration's
   `HandoffDocument`. This legacy handoff coupling remains for later review;
   translate it at a boundary when that work is explicitly scheduled.
@@ -361,3 +359,23 @@ Removing an edge requires removing its exception and updating this section.
 Other existing application imports of configuration schemas and other
 contexts' policies are not covered by the outer-layer rule; review them at
 the owning-context extractions rather than treating them as clean boundaries.
+
+### C2.2 · Quality and Evaluation ownership
+
+Quality's `AssessReference` owns reference fidelity, which is used by script
+creation, the early quality gate and finished-cut evaluation. Evaluation's
+`ReferenceFidelity` port expresses the result it needs; composition supplies
+Quality's policy. The old Evaluation-to-Quality domain import is removed, not
+moved into the shared kernel. The remaining Research-to-Quality citation and
+Analytics-to-orchestration handoff exceptions are unchanged.
+
+`AssessDestination` owns script and visual quality checks and returns typed
+gate results, disclosure need and reusable vision reviews. `write_quality_report`
+aggregates destination results and writes the existing report contract. Frame sampling,
+layout measurement, history and vision are supplied through ports. Evaluation's
+`EvaluateDestination` reads media evidence through its media port and delegates
+scoring and report writing to `EvaluateCut`. The composition root selects
+FFmpeg and offline/live judges; an offline composition cannot construct a live
+judge. Orchestration still translates handoffs, binds evidence, writes handoff
+state, sequences retries and coordinates publication. Publication decisions
+are not extracted until C2.3.

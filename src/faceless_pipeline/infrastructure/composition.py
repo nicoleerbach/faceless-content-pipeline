@@ -6,6 +6,7 @@ import os
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Protocol
 
 from dotenv import load_dotenv
 
@@ -16,6 +17,8 @@ from faceless_pipeline.channels.domain.model import ChannelSource
 from faceless_pipeline.config.loader import ConfigCatalog, load_catalog
 from faceless_pipeline.config.schemas import NicheConfig
 from faceless_pipeline.config.style_picker import choose_style
+from faceless_pipeline.evaluation.application.destination import EvaluateDestination
+from faceless_pipeline.evaluation.application.evaluate_cut import EvaluateCut
 from faceless_pipeline.infrastructure.archive import (
     JsonCadenceLedger,
     JsonClipUsageLedger,
@@ -29,6 +32,8 @@ from faceless_pipeline.infrastructure.cinematic_visuals import (
     KenBurnsVisualProvider,
     higgsfield_video_model,
 )
+from faceless_pipeline.infrastructure.eval_judge import HeuristicJudge, LlmJudge
+from faceless_pipeline.infrastructure.evaluation_media import FfmpegEvaluationMedia
 from faceless_pipeline.infrastructure.ffmpeg_assembler import FfmpegVideoAssembler
 from faceless_pipeline.infrastructure.json_stores import (
     JsonlRunLedger,
@@ -44,8 +49,10 @@ from faceless_pipeline.infrastructure.llm import (
     OpenAICompatibleClient,
     llm_client_from_env,
 )
+from faceless_pipeline.infrastructure.media_probe import FfmpegMediaProbe
 from faceless_pipeline.infrastructure.music import LibraryMusicCatalog
 from faceless_pipeline.infrastructure.operation_journal import OperationJournal
+from faceless_pipeline.infrastructure.quality_media import FfmpegQualityFrames
 from faceless_pipeline.infrastructure.reference_stories import YamlReferenceStoryLibrary
 from faceless_pipeline.infrastructure.research_sources import (
     RedditHarvester,
@@ -76,9 +83,16 @@ from faceless_pipeline.infrastructure.youtube import (
 )
 from faceless_pipeline.production.application.render_cut import RenderMasterCut
 from faceless_pipeline.publishing.application.distribute import DistributeCuts
+from faceless_pipeline.quality.application.assess_destination import AssessDestination
+from faceless_pipeline.quality.application.assess_reference import AssessReference
+from faceless_pipeline.quality.domain.reference_fidelity import ReferenceFidelityPolicy
 from faceless_pipeline.research.application.discover_topics import DiscoverTopics
 from faceless_pipeline.scripting.application.write_scripts import WritePlatformScripts
 from faceless_pipeline.shared_kernel.errors import ExternalOperationBlocked
+
+
+class EvaluationFactory(Protocol):
+    def __call__(self, *, dry_run: bool, planned_model: str | None) -> EvaluateDestination: ...
 
 
 @dataclass
@@ -97,6 +111,9 @@ class PipelineServices:
     similarity: TokenCosineSimilarity
     cost_budget: CostBudget
     planner: RunPlanner
+    assess_reference: AssessReference
+    assess_destination: AssessDestination
+    evaluate_destination: EvaluationFactory
     # Builds the voices of one destination from its planned route. In a dry run it can build only the mock.
     synthesizer: Callable[..., FallbackSpeechSynthesizer]
     vision: LlmVisionReviewer | MockVisionReviewer | None = None
@@ -285,6 +302,30 @@ def build_services(
         reference_dir = channel.source.reference_dir
     elif niche.reference_dir:
         reference_dir = niche.reference_dir
+    fidelity = ReferenceFidelityPolicy()
+    assess_reference = AssessReference(similarity, fidelity)
+    vision = MockVisionReviewer() if dry_run or llm is None else LlmVisionReviewer(llm)
+    assess_destination = AssessDestination(
+        frames=FfmpegQualityFrames(),
+        similarity=similarity,
+        archive=archive,
+        vision=vision,
+        reference=assess_reference,
+        clip_usage=clip_usage,
+    )
+
+    offline_only = dry_run
+
+    def evaluation_for(*, dry_run: bool, planned_model: str | None) -> EvaluateDestination:
+        if dry_run or offline_only:
+            judge = HeuristicJudge()
+        elif llm is None:
+            judge = LlmJudge(model=planned_model)
+        else:
+            judge = LlmJudge(model=llm.model, base_url=llm.base_url, before_request=llm.check)
+        cut = EvaluateCut(FfmpegMediaProbe(), judge, similarity, fidelity)
+        return EvaluateDestination(cut, FfmpegEvaluationMedia())
+
     return PipelineServices(
         catalog=catalog,
         discover=_discover(
@@ -325,6 +366,9 @@ def build_services(
         cost_budget=budget,
         llm=llm,
         journal=journal,
+        assess_reference=assess_reference,
+        assess_destination=assess_destination,
+        evaluate_destination=evaluation_for,
         synthesizer=offline_synthesizer if dry_run else synthesizer_for_route,
         planner=RunPlanner(
             catalog,
@@ -333,11 +377,7 @@ def build_services(
             llm_address=llm.base_url if llm else None,
             higgsfield_model=None if dry_run else higgsfield_video_model(),
         ),
-        vision=(
-            MockVisionReviewer()
-            if dry_run or llm is None
-            else LlmVisionReviewer(llm)
-        ),
+        vision=vision,
     )
 
 
