@@ -175,6 +175,11 @@ def test_day_row_shows_as_many_days_as_the_line_says(pack, tmp_path, hero, value
     for t in (0.0, state.duration * 0.5, state.duration - 0.01):
         recipe.draw(canvas, state.context, t)
     assert check_scene(state, 1080, 1920) == []
+    if labels[0] == "1":
+        # A count of days shows the photo large above the circles, not rolled small across them.
+        x0, y0, x1, y1 = recipe.settled_box(state.context)
+        assert (x1 - x0) > 0.6 * (state.context.region[2] - state.context.region[0])
+        assert y0 == state.context.region[1]
 
 
 def test_placeholder_groove_sits_on_its_tempo(tmp_path):

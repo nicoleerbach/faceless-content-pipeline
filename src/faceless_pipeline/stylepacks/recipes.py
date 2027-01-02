@@ -423,6 +423,22 @@ class DayRow(Recipe):
             draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=circle)
             if grow > 0.8:
                 draw.text((cx, cy), label, font=font, fill=letter, anchor="mm")
+        if labels != self.labels:
+            # A count of days: the photo stands large above the numbered circles
+            # instead of rolling, since most objects (a mixer, a kiln) don't roll.
+            x0, y0, x1, _ = ctx.region
+            photo = ctx.fitted(
+                "stand", int((x1 - x0) * 0.84 / ctx.scale), int(max(y - y0 - 40, 80) / ctx.scale)
+            )
+            rise = ease_out_cubic(t / 0.35)
+            _paste(
+                canvas,
+                photo,
+                (ctx.width - photo.width) // 2,
+                y - 28 - photo.height + int((1 - rise) * 60),
+                alpha=rise,
+            )
+            return
         ball = ctx.fitted("roll", int(diameter * 1.35), int(diameter * 1.35))
         roll_start = 3 * ctx.beat * 0.5
         progress = ease_out_cubic((t - roll_start) / max(ctx.duration - roll_start - 0.2, 0.3))
@@ -436,6 +452,9 @@ class DayRow(Recipe):
     def settled_box(self, ctx):
         count = len(self._labels(ctx))
         diameter, gap, left, y = self._geometry(ctx)
+        if self._labels(ctx) != self.labels:
+            x0, y0, x1, _ = ctx.region
+            return (x0 + int((x1 - x0) * 0.08), y0, x1 - int((x1 - x0) * 0.08), y + diameter)
         ball = int(diameter * 1.35)
         return (left - ball // 2, y - ball, left + count * diameter + (count - 1) * gap + ball // 2, y + diameter)
 
