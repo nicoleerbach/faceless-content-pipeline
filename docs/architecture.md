@@ -9,7 +9,7 @@ Infrastructure adapters sit outside the domain.
 | Context | Ubiquitous language | Aggregate | Responsibility |
 |---|---|---|---|
 | Channels | Channel, source strategy, secret prefix | `Channel` | Bind niche, source material, branding, cadence, and credentials |
-| Content planning | Content plan, profile, limits, destination | `ContentPlan` | Settle every content choice for one episode before any provider is called. Not used by live runs yet |
+| Content planning | Content plan, profile, limits, destination | `ContentPlan` | Settle and persist content choices before providers are called; used by new runs |
 | Topic discovery | Topic, hook, research brief | `ResearchBrief` | Harvest and rank topics for a niche |
 | Scripting | Beat, word budget, platform script | `PlatformScript` | Write a platform-aware spoken script |
 | Asset sourcing | Visual need, B-roll clip, asset pack | `BrollLibrary`, `AssetPack` | Voice, library-first visuals, captions, music |
@@ -41,10 +41,10 @@ flowchart LR
   Specs --> Publishing
 ```
 
-The handoff is the published language between contexts. Downstream stages do
-not import another context's aggregate. They load the artifact named in
-`runs/<run_id>/handoff.json` and translate it through an anti-corruption layer
-(`application/acl.py` in each context).
+The handoff names artifacts in `runs/<run_id>/handoff.json`. Stages translate
+artifacts at application boundaries where available. This is the intended
+direction, not a fully enforced guarantee: remaining cross-context imports
+and orchestration dependencies are listed in the C2.5 review below.
 
 ## Layering
 
@@ -92,7 +92,7 @@ A channel selects its profiles in an optional `content` block in
 `configs/content_profiles.yaml`, platform profiles in an optional
 `configs/platform_profiles.yaml`. None of these exist in the checked-in config.
 New runs plan from them and every stage follows the plan. Do not add them to a live
-channel before build chunk C2 is complete and reviewed.
+channel without reviewing the resulting plan and limits.
 `tests/fixtures/animated_storytelling/overlay.yaml` shows the format.
 
 ### Saved plans
@@ -237,7 +237,8 @@ Destinations share only what has the same inputs (`assets/application/sharing.py
 ### Checks and retry per destination
 
 Every rendered cut is checked against its own platform rules and the script it speaks,
-also when destinations share an asset pack. Any failure still stops the whole run.
+also when destinations share an asset pack. A destination-specific failure
+blocks only that destination; shared failures block all affected destinations.
 
 - `quality/report.json` has a `destinations` entry for each one, with its results and
   AI disclosure need. `quality.failed` in the handoff names those with a blocking failure.
@@ -247,7 +248,8 @@ also when destinations share an asset pack. Any failure still stops the whole ru
   packs and cuts of the others stay as they are. A destination that leaves a shared pack
   gets a new folder, `assets/<platform>/` or `assets/<platform>-retry/`.
 - The retry is saved in the handoff before its first step, so an interrupted one resumes
-  as a retry. If it fails again, the run fails.
+  as a retry. If it fails again, that destination stays blocked. Other eligible
+  destinations may complete; a single-destination gate still fails the run.
 - A passed evaluation is kept while its `evidence` still matches: the cut, pack, script,
   platform rules and rubric. Vision reviews are kept the same way, without the rubric.
 - An older handoff with one pack speaks the first destination's script on every platform,
@@ -261,7 +263,8 @@ passing a growing blob of context from one stage to the next.
 
 A stage is idempotent when its outputs already exist and the handoff status
 shows it completed. `--resume <run_id>` continues from the last completed
-stage. `--force` reruns every stage.
+stage. `--force` requests a rerun, but journal and upload guards still apply and
+matching saved assets may be reused.
 
 ## Cost control
 
@@ -418,3 +421,38 @@ a missing historical local copy; it does not substitute another destination's
 evidence or authorize a new upload. Legacy unbound evidence remains
 fail-closed. No platform-specific orchestration branches or new dependency
 exceptions are introduced.
+
+
+### C2.5 · Architecture review
+
+The import tests enforce domain/shared-kernel independence and prohibit
+application-to-outer-layer imports, with two exact existing exceptions:
+Research's `SourceCitation` import from Quality, and Analytics'
+`HandoffDocument` import from orchestration. They resolve static absolute and
+relative imports, not dynamic runtime coupling. They do not forbid all
+application-to-other-context policy imports. Research and Scripting still use
+Quality's ports and policies directly; Scripting also uses Quality's reference
+fidelity policy. Prefer context-owned contracts or explicit application ports
+when these areas next change. Do not move policies into the shared kernel to
+make the tests pass.
+
+Orchestration still owns stage/retry progression, per-destination evidence
+translation, minimum-length and cadence checks, budget revalidation and upload
+accounting. Some are coordination, but duration, retry and cadence decisions
+could be narrowed behind owning-context services. The orchestrator constructs
+`JsonStyleLockStore`, `RunLock` and `JsonWarehouseStore` and calls filesystem
+review-packet writers. The CLI also constructs the YouTube analytics reader and
+warehouse store and resolves secrets outside the composition root. These are
+remaining composition/adapter seams, not new exceptions to the application
+boundary test. The orchestrator depends on concrete `PipelineServices` and
+`RunSettings` types; its warehouse/report assembly is another simplification
+candidate. Future work should introduce narrow ports only where useful and
+preserve the modular monolith. No refactor was undertaken in C2.5.
+
+The older context map is conceptual, not an exhaustive import graph. The
+current code uses a saved plan for new runs, supports partial destination
+completion, and revalidates bound publication evidence. The checked-in platform
+maximum is 60 seconds. The animated-storytelling
+fixture requires at least 61 and explicitly raises fixture maxima to 180;
+that overlay is not a live platform migration. Do not silently relax either.
+Duration migration and measured maximum validation remain deferred.

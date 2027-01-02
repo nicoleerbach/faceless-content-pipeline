@@ -44,7 +44,7 @@ Known, still unfixed and kept visible. Gap numbers refer to the C0 evidence. Clo
 | T2 · Provider selection on resume | Closed. Fixed in C2b2, both cases are refused (gaps 5 and 6) | C2 | test_a_dry_run_cannot_resume_live, test_a_run_cannot_resume_under_another_channel |
 | T3 · Cadence on resume | Fixed for resume in C2b2 and before each external action in C2b3 (gap 3). Publication schedules, `--approve` and simultaneous runs remain | C9 | test_resume_obeys_the_daily_cadence_limit |
 | T4 · 5.80s trailing silence | Mock-voice dry run fails the 5.0s silence limit. Needs a decision, see C0 | Before release (C8 gate) | test_dry_run_produces_vertical_video, left failing |
-| T5 · Ruff import order | I001 in orchestration/orchestrator.py | Housekeeping, as its own change | ruff check src tests |
+| T5 · Ruff import order | Closed: Ruff 0.17.8 reports no violations after the extractions | Verified in C2.5 | ruff check src tests |
 
 Gaps 1 and 2 stay with C8. Gaps 7 and 8 were not fixed in C2 and are now in the C2 backlog, see Final C2 evidence.
 
@@ -611,7 +611,7 @@ providers. Complete and locally commit one verified checkpoint at a time.
   production failures from destination-specific failures. Preserve successful
   results and receipts, bind evidence to its destination, and resume partial
   runs safely. Update whole-run failure tests and architecture documentation.
-- [ ] **C2.5 · Verification.** Run the full network-denied suite, Ruff and
+- [x] **C2.5 · Verification.** Run the full network-denied suite, Ruff and
   architecture checks. Compare against 791 passing, one known silence failure
   and one known Ruff issue. Verify legacy compatibility, offline dry runs and
   no new credential persistence. Document revised context boundaries.
@@ -753,3 +753,60 @@ and architecture tests passed on the final code. Ruff 0.17.8 passed across
 src/tests (0 before, 0 after). The full repository suite remains C2.5.
 
 **Next action.** Stop for C2.4 review. C2.5 full verification is not started.
+
+
+## C2.5 checkpoint · 2027-01-01
+
+**Verification only.** No production code, tests, configuration, or assertions
+changed. C3 has not started. The full serial suite ran under macOS
+`sandbox-exec` with network denied, using the pinned Python 3.12 toolchain.
+Fake providers exercise the operation journal; no paid generation or live
+publishing occurred.
+
+| Check | Result |
+|---|---|
+| Full offline pytest | 837 passed, 1 failed, 4 warnings, no skips; 380.75s |
+| Versus C2 | 791 passed → 837 (+46); same one failure and same warning count |
+| Known T4 failure | `test_pipeline_dry_run.py::test_dry_run_produces_vertical_video`; measured 5.80s trailing silence exceeds 5.0s. Independent FFmpeg detection: 5.799885s from 9.200115s to 15s |
+| Warnings | Four existing pytest warnings about empty regex matches in destination asset/check tests; no new warning category observed |
+| Ruff 0.17.8, src and tests | 0 violations; C2 recorded 1 I001. T5 closed for this toolchain |
+| Architecture | 3 boundary tests passed; additional domain/planning selection 199 passed |
+
+**End-to-end evidence.** The real offline FFmpeg Forged Story run produced a
+59.8s 1080×1920 H.264/AAC file, passed quality/evaluation and was held for
+review. Its contact sheet was visually inspected: it contains placeholder
+baseball graphics, not finished realistic footage. Audio inspection found
+−12.4 dB mean and −1.2 dB peak. The animated-storytelling fixture rendered
+two real 1080×1920 H.264/AAC cuts from a shared pack and passed its checks;
+both were 20s preview outputs, not 61s release candidates. Its contact
+sheet showed simple fixture colors and captions, not production art.
+
+The suite also exercises distinct destination scripts/voices, reversed order,
+three-destination failures, interruption, retry exhaustion, legacy unbound
+handoffs, secret redaction, preserved spend and confirmed upload receipts.
+These safety and provider scenarios use mocks/fake HTTP or publishers; they
+do not certify live providers, real narration quality, public publishing or
+creative quality. Dry-run tests assert zero outbound requests, including with
+credentials present and on resume; the OS also denied network access throughout.
+
+**Architecture.** See `docs/architecture.md` for the two pinned exceptions,
+remaining orchestration decisions, concrete adapters outside composition,
+cross-context policy imports and future simplification opportunities. Corrected
+stale claims about live plans and whole-run failure behavior. Static import
+checks do not establish complete runtime isolation.
+
+**Outstanding / deferred.** T4 remains a release blocker; no assertion was
+weakened. C5: destination language/profanity and script behavior. C6: LLM/vision
+cost accounting and reservations. C7: measured minimum AND maximum duration
+validation and platform configuration migration (checked-in 60s maximum vs
+61s storytelling floor; fixture raises maxima to 180s only in tests). C8:
+failed-run recovery and release evidence. C9: concurrent cadence/approval
+enforcement and live destination adapters; C10: per-platform analytics and
+review artifacts. Remaining secret-handling limitations and unclear-operation
+manual settlement remain documented above.
+
+**History.** Phase 1.1 starts at `7ae7e48`: C2.1 `067e912`, C2.2 `44a89e9`,
+C2.3 `ef85863`, C2.4 `f9ffc42`; this documentation commit closes C2.5.
+Stop here. C3 has not started. No push, merge, live publication or paid calls.
+
+**Phase 1.1 diff vs 7ae7e48.** 33 files, +2,820/−560. Production: 22 files, +1,514/−522; tests: 9 files, +953/−27; documentation: 2 files, +353/−11. Orchestrator: 1,645 → 1,612 lines.
