@@ -113,4 +113,8 @@ script_rules: |
     "a plain round cork sphere, no leather cover, no stitches" or "a smooth black rubber sphere, no stitches".
   - Put a number in counter_value when the impact word is a number, otherwise null.
   - Pick layout from the scene recipes below, matched to what the line means. Never use the same recipe twice in a row.
+  - hero_object is the finished object's name, the same on every beat (for example "pencil"), even when the
+    picture shows a part of it.
+  - Use rain_pile and tile_grid only for compact objects that still read when small, such as a ball or a can.
+    Never use them for long thin parts such as sticks, slats, rods or pencils.
   - Every number must come from the sources or reference outline. Do not round or change numbers.

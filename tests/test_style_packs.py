@@ -252,3 +252,16 @@ def test_vision_policy_checks_style_match_only_when_asked():
         reviews=[review], min_subject=0.7, min_text=0.7, min_overall=0.7, min_style=0.6
     )
     assert not failed.passed
+
+
+def test_header_names_the_finished_object_even_when_a_beat_names_a_part(pack):
+    from faceless_pipeline.infrastructure.pack_assembler import _object_name
+
+    scenes = [
+        {"text": "No lead, just graphite and clay", "hero_object": "graphite core"},
+        {"text": "Eight grooves in each slat", "hero_object": "cedar slat", "visual_query": "a pencil slat"},
+        {"text": "Four coats of paint", "hero_object": "pencil"},
+    ]
+    assert _object_name(scenes, pack) == "pencil"
+    assert _object_name([{"text": "A kettle gets a spout", "hero_object": "kettle"}], pack) == "kettle"
+    assert _object_name([], pack) == "object"

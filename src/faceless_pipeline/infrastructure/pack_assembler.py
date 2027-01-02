@@ -32,7 +32,7 @@ def render_pack_cut(timeline: Timeline, destination: Path, thumbnail: Path, work
             pack.pack_id,
             pack.timing.max_scenes,
         )
-    object_name = str(scenes[0].get("hero_object") or "object") if scenes else "object"
+    object_name = _object_name(scenes, pack)
     haystack = " ".join([object_name, timeline.palette.get("accent_name", "")])
     palette = pack.palette.for_topic(haystack)
     weights = [max(len(str(scene.get("text") or "").split()), 1) for scene in scenes]
@@ -158,3 +158,26 @@ def render_pack_cut(timeline: Timeline, destination: Path, thumbnail: Path, work
         frame=timeline.frame,
         evidence_path=evidence,
     )
+
+
+def _object_name(scenes: list[dict], pack) -> str:
+    """The finished object the header names ("How a pencil is made").
+
+    The script may set hero_object to a part on some beats ("graphite core"),
+    so a pack topic named anywhere in the script wins, then the most common
+    hero_object, then the first.
+    """
+
+    words = " ".join(
+        f"{scene.get('hero_object') or ''} {scene.get('text') or ''} {scene.get('visual_query') or ''}"
+        for scene in scenes
+    ).lower()
+    for topic in pack.palette.topics:
+        if topic.lower() in words:
+            return str(topic)
+    names = [str(scene.get("hero_object") or "").strip() for scene in scenes]
+    names = [name for name in names if name]
+    if not names:
+        return "object"
+    return max(names, key=names.count)
+
