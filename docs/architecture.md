@@ -336,3 +336,28 @@ and stills, then Ken Burns, and stop spending when the per-video cost cap of
 $1.50 is reached. Higgsfield stays available as an optional upgrade when
 `higgsfield_upgrade` is set on the cinematic style. Dramatic narration uses
 xAI TTS when `XAI_API_KEY` is present, then falls back to free edge-tts.
+
+## Architecture enforcement
+
+`tests/test_architecture_boundaries.py` resolves absolute and relative imports
+without importing application code. Domain modules may depend on their own
+domain, the shared kernel and the Python standard library. The shared kernel
+may depend only on itself and the standard library. Application modules must
+not import infrastructure, interfaces, orchestration or tools. These are
+static import checks, not a guarantee against dynamic imports or runtime
+coupling. No file-size limit is imposed.
+
+Three pre-existing exceptions are pinned to exact source, target and symbol:
+
+- Research domain `TopicCandidate` imports Quality's `SourceCitation`.
+  This is an existing shared evidence shape, not permission for new coupling.
+- Evaluation domain imports Quality's `ReferenceFidelityPolicy`. Review
+  ownership at C2.2 rather than widening the exception.
+- Analytics application's `RecordRun` imports orchestration's
+  `HandoffDocument`. This legacy handoff coupling remains for later review;
+  translate it at a boundary when that work is explicitly scheduled.
+
+Removing an edge requires removing its exception and updating this section.
+Other existing application imports of configuration schemas and other
+contexts' policies are not covered by the outer-layer rule; review them at
+the owning-context extractions rather than treating them as clean boundaries.

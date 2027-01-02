@@ -1,6 +1,6 @@
 # Reusable video pipeline · local build ledger
 
-**Status — C0 committed at 0e21a77. C1 committed at e09e21e. C2 complete and verified on 2027-01-01, uncommitted on top of e09e21e. C3 not started.** See Final C2 evidence and tracked open items.
+**Status — C0–C2 committed through 7ae7e48. Phase 1.1 is in progress. C3 not started.** See the latest C2.1 checkpoint and tracked open items.
 
 ## Working agreement
 
@@ -588,3 +588,63 @@ Not done: a mutation check of C2c4 and the final fixes, as the earlier parts had
 | 5.80s silence (T4) and import order (T5) | Before release, housekeeping |
 
 **Exact next action.** Commit the C2 diff when the user asks. Do not start C3 before that.
+
+## Phase 1.1 · Architecture enforcement and extraction
+
+Independent review of PR #36 prompted this phase. C3 remains deferred. Work in
+the isolated feature worktree only; do not push, merge, publish or call paid
+providers. Complete and locally commit one verified checkpoint at a time.
+
+- [x] **C2.1 · Architecture enforcement.** Resolve absolute and relative imports
+  statically. Enforce domain independence from application and outer layers,
+  prevent cross-context domain dependencies except documented existing edges,
+  protect the shared kernel, and prevent new application-to-adapter edges.
+  Document exact existing exceptions. No arbitrary file-size rules.
+- [ ] **C2.2 · Quality and Evaluation extraction.** Move per-destination
+  assessment and evaluation execution to their owning applications; compose
+  adapters at the root. Preserve policies, evidence, retries and results.
+- [ ] **C2.3 · Publishing eligibility extraction.** Move eligibility and evidence
+  validation into Publishing, separate pure decisions from coordination, use
+  ports for config and artifacts, and preserve revalidation, approval,
+  journaling and replay protection. Revalidate unbound legacy evidence.
+- [ ] **C2.4 · Destination independence.** Test first, then distinguish shared
+  production failures from destination-specific failures. Preserve successful
+  results and receipts, bind evidence to its destination, and resume partial
+  runs safely. Update whole-run failure tests and architecture documentation.
+- [ ] **C2.5 · Verification.** Run the full network-denied suite, Ruff and
+  architecture checks. Compare against 791 passing, one known silence failure
+  and one known Ruff issue. Verify legacy compatibility, offline dry runs and
+  no new credential persistence. Document revised context boundaries.
+
+**Deferred findings.** C5: destination-specific profanity and language. C6:
+LLM and vision cost accounting. C7: measured minimum and maximum duration
+validation, platform duration configuration migration and measured media checks. C8: failed-run recovery. C9: concurrent cadence and approval enforcement.
+C10: per-platform analytics and review artifacts. Before release: remaining
+secret-handling limitations, T4 silence and T5 Ruff import order. Existing
+findings and constraints remain recorded above.
+
+## C2.1 checkpoint · 2027-01-01
+
+**Verified scope.** Added static import-boundary checks and documented the three
+existing exceptions in `docs/architecture.md`. No production code changed.
+The checkpoint commit contains this ledger entry; C2.2 and C3 have not begun.
+
+| Check | Result |
+|---|---|
+| Architecture and content planning, Python 3.13, socket access denied | 84 passed |
+| Deliberate violations in disposable source copy | 6 caught; clean control passed |
+| Ruff on new test | Passed |
+| Ruff 0.12.5, full src and tests, same-version comparison with C2 HEAD | 106 before, 106 after, 0 new or removed (104 F811, 1 I001, 1 UP038) |
+
+The earlier C2 environment recorded one I001. This installed Ruff also reports
+104 fixture-name F811 diagnostics and one UP038 on the unchanged baseline.
+Do not treat the full lint run as clean. C2.5 must compare using the same tool
+version and report any changes. The full test suite was not run for C2.1.
+
+**Exceptions.** Research imports Quality's SourceCitation, Evaluation imports
+Quality's ReferenceFidelityPolicy, and Analytics imports the orchestration
+HandoffDocument. Exact edges are pinned; new cross-context domain and outer-layer
+application imports fail. No size limits or production behavior changes.
+
+**Next action.** Stop for checkpoint review. C2.2 is the next extraction only
+after approval. Re-read this ledger and the architecture documentation on resume.
