@@ -29,8 +29,8 @@ palette:
   background_pattern: [paper, paper, accent, paper, paper, paper, paper, paper, paper, paper, second, paper]
   topics:
     baseball: {accent: '#C8102E', second: '#10301F', accent_detail: the red stitches}
-    pencil: {accent: '#D97706', second: '#1F2A44', accent_detail: the painted wood}
-    guitar: {accent: '#B8872F', second: '#2A1B12', accent_detail: the brass strings}
+    pencil: {accent: '#B45309', second: '#1F2A44', accent_detail: the painted wood}
+    guitar: {accent: '#8A6420', second: '#2A1B12', accent_detail: the brass strings}
     soda: {accent: '#1D4E89', second: '#7A1F1F', accent_detail: the printed can}
     apple: {accent: '#C41E3A', second: '#264D2A', accent_detail: the red skin}
 
@@ -61,7 +61,7 @@ recipe_hints:
   accent_disc: hands or a worker rise over a red disc ringed with stitches. Use for handwork.
   tile_grid: rows of the object fill the frame. Use for big counts per day or year.
   count_up: the hero number counts up. Use when the hero word is a number.
-  day_row: seven day circles with the object rolling across. Use for days and weeks.
+  day_row: day circles with the object rolling across, seven for a week or one per day for two to six days. Use for days and weeks.
   stamp: a round stamp slams on the object. Use for approvals, marks and standards.
   layers: rings grow around the object one per beat. Use for layers and wrapping.
   hand_reveal: a photo rises from the bottom edge. Use for people, hands and the finished object in a hand.

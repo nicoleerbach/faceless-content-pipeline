@@ -811,6 +811,17 @@ class PipelineOrchestrator:
                         reference_path=references[index % len(references)] if references else None,
                     )
                 )
+            for index, review in enumerate(reviews):
+                logger.info(
+                    "Frame review %d/%d: subject %.2f, text %.2f, overall %.2f%s. %s",
+                    index + 1,
+                    len(reviews),
+                    float(review.get("subject_score") or 0),
+                    float(review.get("text_score") or 0),
+                    float(review.get("overall_score") or 0),
+                    f", style {float(review['style_score']):.2f}" if "style_score" in review else "",
+                    str(review.get("detail") or "")[:400],
+                )
             report.add(
                 VisionReviewPolicy().evaluate(
                     reviews=reviews,

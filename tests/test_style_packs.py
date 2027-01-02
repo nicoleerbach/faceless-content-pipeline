@@ -130,13 +130,51 @@ def test_every_recipe_keeps_the_picture_clear_of_the_headline(pack, tmp_path):
         assert check_scene(state, 1080, 1920) == [], state.recipe_name
 
 
-def test_text_colors_pass_contrast_on_every_background(pack):
-    palette = pack.palette.for_topic("baseball")
+@pytest.mark.parametrize("topic", ["baseball", "pencil", "guitar", "soda", "apple", "something else"])
+def test_text_colors_pass_contrast_on_every_background(pack, topic):
+    # The hero word is drawn in the topic accent on paper, and in paper on the accent field,
+    # so every topic accent has to clear the 3.0 gate both ways (the pencil orange once didn't).
+    palette = pack.palette.for_topic(topic)
     rgb = lambda value: tuple(int(value.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4))  # noqa: E731
     assert contrast_ratio(rgb(palette.ink), rgb(palette.paper)) > 7
     assert contrast_ratio(rgb(palette.paper), rgb(palette.accent)) > 3
     assert contrast_ratio(rgb(palette.paper), rgb(palette.second)) > 7
     assert contrast_ratio(rgb(palette.accent), rgb(palette.paper)) > 3
+
+
+@pytest.mark.parametrize(
+    ("hero", "value", "labels"),
+    [
+        ("week", None, ("M", "T", "W", "T", "F", "S", "S")),
+        ("three", None, ("1", "2", "3")),
+        ("3", 3, ("1", "2", "3")),
+        ("seven", None, ("M", "T", "W", "T", "F", "S", "S")),
+    ],
+)
+def test_day_row_shows_as_many_days_as_the_line_says(pack, tmp_path, hero, value, labels):
+    palette = pack.palette.for_topic("pencil")
+    text = f"The paste churns for {hero} days"
+    scenes = [{"text": text, "impact_word": hero, "layout": "day_row", "counter_value": value}]
+    grid = plan_beat_grid(
+        [5],
+        bpm=120,
+        downbeat_sec=0,
+        end_hit_sec=None,
+        track_end_sec=None,
+        target_sec=3,
+        min_beats=4,
+        max_beats=6,
+        tail_sec=0.5,
+    )
+    (state,) = build_scenes(
+        pack=pack, scenes=scenes, palette=palette, grid=grid, width=1080, height=1920, work_dir=tmp_path
+    )
+    recipe = RECIPES["day_row"]
+    assert recipe._labels(state.context) == labels
+    canvas = Image.new("RGBA", (1080, 1920), (241, 231, 214, 255))
+    for t in (0.0, state.duration * 0.5, state.duration - 0.01):
+        recipe.draw(canvas, state.context, t)
+    assert check_scene(state, 1080, 1920) == []
 
 
 def test_placeholder_groove_sits_on_its_tempo(tmp_path):

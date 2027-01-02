@@ -347,28 +347,42 @@ class CountUp(Recipe):
 
 
 class DayRow(Recipe):
-    """A row of seven day circles pops in while the object rolls across them."""
+    """A row of day circles pops in while the object rolls across them.
+
+    A week shows seven circles, M to S. A line about two to six days (the hero
+    number, or a word like "three") shows that many numbered circles instead,
+    drawn larger, so the count on screen matches the line.
+    """
 
     name = "day_row"
     labels = ("M", "T", "W", "T", "F", "S", "S")
 
+    def _labels(self, ctx) -> tuple[str, ...]:
+        days = ctx.value if ctx.value is not None else _WORD_NUMBERS.get(ctx.hero_text.strip().lower())
+        if days is not None and 2 <= int(days) <= 6:
+            return tuple(str(day) for day in range(1, int(days) + 1))
+        return self.labels
+
     def _geometry(self, ctx):
         x0, y0, x1, y1 = ctx.region
-        diameter = int(112 * ctx.scale)
+        count = len(self._labels(ctx))
+        diameter = int(min(112 * 7 / count, 200) * ctx.scale)
         gap = int(diameter * 0.16)
-        total = 7 * diameter + 6 * gap
+        total = count * diameter + (count - 1) * gap
         left = (ctx.width - total) // 2
         y = y0 + int((y1 - y0) * 0.62)
         return diameter, gap, left, y
 
     def draw(self, canvas, ctx, t):
+        labels = self._labels(ctx)
         diameter, gap, left, y = self._geometry(ctx)
         draw = ImageDraw.Draw(canvas)
         font = _label_font(ctx, int(diameter * 0.44))
         circle = ctx.colors["accent"] if ctx.background_role != "accent" else ctx.colors["paper"]
         letter = ctx.colors["paper"] if ctx.background_role != "accent" else ctx.colors["accent"]
-        for index, label in enumerate(self.labels):
-            appear = index * ctx.beat * 0.5
+        step = ctx.beat * 0.5 * 7 / len(labels)
+        for index, label in enumerate(labels):
+            appear = index * step
             if t < appear:
                 continue
             grow = ease_out_back((t - appear) / 0.2, 1.5)
@@ -382,16 +396,20 @@ class DayRow(Recipe):
         roll_start = 3 * ctx.beat * 0.5
         progress = ease_out_cubic((t - roll_start) / max(ctx.duration - roll_start - 0.2, 0.3))
         if t >= roll_start:
-            span = 6 * (diameter + gap)
+            span = (len(labels) - 1) * (diameter + gap)
             x = left + diameter // 2 + span * progress - ball.width // 2
             angle = -progress * 720
             rotated = ball.rotate(angle, resample=Image.Resampling.BICUBIC, expand=False)
             _paste(canvas, rotated, int(x), y - ball.height + 6)
 
     def settled_box(self, ctx):
+        count = len(self._labels(ctx))
         diameter, gap, left, y = self._geometry(ctx)
         ball = int(diameter * 1.35)
-        return (left - ball // 2, y - ball, left + 7 * diameter + 6 * gap + ball // 2, y + diameter)
+        return (left - ball // 2, y - ball, left + count * diameter + (count - 1) * gap + ball // 2, y + diameter)
+
+
+_WORD_NUMBERS = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
 
 
 class Stamp(Recipe):

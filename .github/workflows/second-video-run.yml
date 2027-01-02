@@ -3,7 +3,7 @@ name: Second video run (one-off)
 # One-off run of the Forged Story channel from this branch: a brand new topic
 # (pencil) through the LLM path, to test the backup LLM keys. The daily
 # workflow stays switched off (issue #9). Held for review and uploaded as
-# private. Removed again right after.
+# private. Removed again right after. Attempt 2: pencil accent and day row fixed.
 on:
   push:
     branches: [claude/style-packs-how-its-made]
