@@ -85,7 +85,7 @@ The default per-video cap is $1.50.
 |---|---|---|
 | `XAI_API_KEY` | Grok Imagine lite 720p image-to-video and stills | About $0.80-$1.20 |
 | `XAI_API_KEY` | xAI dramatic TTS | Under $0.01 |
-| `HIGGSFIELD_KEY_ID` + `HIGGSFIELD_KEY_SECRET` | Style pack stills, Muse Image 2.0 at $0.01 each | About $0.10-$0.12 (10-12 stills) |
+| `HIGGSFIELD_KEY_ID` + `HIGGSFIELD_KEY_SECRET` | Style pack stills, Muse Image 2.0 at $0.01 each, a weak one made once more after the picture check | About $0.12-$0.24 (10-12 stills, up to one remake each) |
 | `HIGGSFIELD_API_KEY` | Optional Higgsfield video upgrade | About $1.50-$2.50, still limited by the $1.50 cap unless the cap is raised |
 | `ELEVENLABS_API_KEY` | Optional dramatic voice | About $0.03-$0.05 |
 | `LLM_API_KEY` | Live research and scripts | A few cents |

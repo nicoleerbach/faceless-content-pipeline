@@ -74,3 +74,121 @@ def test_pack_still_provider_needs_a_higgsfield_key(monkeypatch, tmp_path, repo_
     assert provider.acquire(None, tmp_path, None) is None  # type: ignore[arg-type]
     assert pack.images.model == "meta/muse-image-2.0/text-to-image"
     assert pack.images.cost_usd == 0.01
+
+
+def _green_png(color=(0, 177, 64)) -> bytes:
+    image = Image.new("RGB", (64, 64), color)
+    for x in range(20, 44):
+        for y in range(20, 44):
+            image.putpixel((x, y), (242, 183, 5))  # a yellow square in the middle
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def _need(query="a hand dips a hexagonal wooden pencil into a can of yellow paint", layout="tick_ring"):
+    from faceless_pipeline.assets.domain.model import VisualNeed
+    from faceless_pipeline.shared_kernel.media import Duration
+
+    return VisualNeed(
+        query=query,
+        duration=Duration(2.0),
+        tags=tuple(query.split()),
+        overlay_text="At least four coats of paint",
+        layout=layout,
+        topic="How a pencil is made pencil",
+    )
+
+
+def test_prompt_keeps_the_topic_core_colour_and_frames_by_recipe(repo_root):
+    from faceless_pipeline.stylepacks import load_style_pack
+
+    pack = load_style_pack("how_its_made", repo_root)
+    prompt = pack_visuals.image_prompt(pack, _need())
+    assert "vivid yellow" in prompt
+    assert "crimson" not in prompt
+    assert "nothing is cut off by the edges" in prompt
+    anchored = pack_visuals.image_prompt(pack, _need(layout="hand_reveal"))
+    assert "enter from the bottom" in anchored
+    baseball = pack_visuals.image_prompt(pack, _need(query="two hands sew a baseball with red thread"))
+    assert "vivid yellow" in baseball  # the video's topic decides, not the words of one line
+
+
+class _Reviewer:
+    def __init__(self, scores):
+        self.scores = list(scores)
+        self.calls = 0
+
+    def review(self, cutout, *, line, subject, topic):
+        self.calls += 1
+        assert topic.core_name == "yellow"
+        return {"score": self.scores.pop(0), "problem": "small"}
+
+
+def test_a_weak_still_is_made_once_more_with_the_style_frame(monkeypatch, tmp_path, repo_root):
+    from faceless_pipeline.shared_kernel.media import FrameSize
+    from faceless_pipeline.stylepacks import load_style_pack
+
+    monkeypatch.setenv("HIGGSFIELD_API_KEY", "id:secret")
+    pack = load_style_pack("how_its_made", repo_root)
+    calls = []
+
+    def fake_still(token, prompt, **kwargs):
+        calls.append(kwargs)
+        return _green_png()
+
+    monkeypatch.setattr(pack_visuals, "higgsfield_still", fake_still)
+    monkeypatch.setattr(pack_visuals.PackStillProvider, "_style_reference_url", lambda self, token: "https://cdn/ref.jpg")
+    reviewer = _Reviewer([0.4, 0.9])
+    provider = pack_visuals.PackStillProvider(pack, reviewer=reviewer)
+
+    clip = provider.acquire(_need(), tmp_path, FrameSize(1080, 1920))
+
+    assert clip is not None
+    assert reviewer.calls == 2
+    assert len(calls) == 2
+    assert calls[0]["model"] == "meta/muse-image-2.0/edit"
+    assert calls[0]["image_urls"] == ["https://cdn/ref.jpg"]
+    assert [item["score"] for item in provider.reviews] == [0.4, 0.9]
+    cutout = Image.open(pack_visuals.cutout_sidecar(clip.path)).convert("RGBA")
+    r, g, b, a = cutout.getpixel((cutout.width // 2, cutout.height // 2))
+    assert a > 200 and r > 200 and g > 150 and b < 80  # the yellow core colour survives the black-and-white treatment
+
+
+def test_a_good_still_is_not_remade(monkeypatch, tmp_path, repo_root):
+    from faceless_pipeline.shared_kernel.media import FrameSize
+    from faceless_pipeline.stylepacks import load_style_pack
+
+    monkeypatch.setenv("HIGGSFIELD_API_KEY", "id:secret")
+    pack = load_style_pack("how_its_made", repo_root)
+    monkeypatch.setattr(pack_visuals, "higgsfield_still", lambda token, prompt, **kwargs: _green_png())
+    monkeypatch.setattr(pack_visuals.PackStillProvider, "_style_reference_url", lambda self, token: "")
+    reviewer = _Reviewer([0.85])
+    provider = pack_visuals.PackStillProvider(pack, reviewer=reviewer)
+    assert provider.acquire(_need(), tmp_path, FrameSize(1080, 1920)) is not None
+    assert reviewer.calls == 1
+
+
+def test_style_frame_upload_uses_a_presigned_url_without_the_api_key():
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/files/generate-upload-url":
+            return httpx.Response(
+                200,
+                json={
+                    "upload_url": "https://storage.example/put?sig=1",
+                    "public_url": "https://cdn.example/ref.jpg",
+                    "upload_headers": {"Content-Type": "image/jpeg"},
+                },
+            )
+        return httpx.Response(200)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        url = pack_visuals.upload_input_image("id:secret", b"jpeg", "image/jpeg", client=client)
+
+    assert url == "https://cdn.example/ref.jpg"
+    assert seen[0].headers["Authorization"] == "Key id:secret"
+    assert seen[1].method == "PUT" and "Authorization" not in seen[1].headers
+    assert seen[1].content == b"jpeg"

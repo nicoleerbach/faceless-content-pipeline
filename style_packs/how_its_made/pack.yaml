@@ -28,11 +28,13 @@ palette:
   second: '#10301F'   # outfield green
   background_pattern: [paper, paper, accent, paper, paper, paper, paper, paper, paper, paper, second, paper]
   topics:
-    baseball: {accent: '#C8102E', second: '#10301F', accent_detail: the red stitches}
-    pencil: {accent: '#B45309', second: '#1F2A44', accent_detail: the painted wood}
-    guitar: {accent: '#8A6420', second: '#2A1B12', accent_detail: the brass strings}
-    soda: {accent: '#1D4E89', second: '#7A1F1F', accent_detail: the printed can}
-    apple: {accent: '#C41E3A', second: '#264D2A', accent_detail: the red skin}
+    # accent: the text colour on paper (must clear 3.0 contrast on the cream).
+    # core: the product's own colour. Pictures keep it, and fields, discs and rings use it.
+    baseball: {accent: '#C8102E', core: '#C8102E', core_name: red, second: '#10301F', accent_detail: the red stitches}
+    pencil: {accent: '#B45309', core: '#F2B705', core_name: yellow, second: '#1F2A44', accent_detail: the yellow paint on the pencil}
+    guitar: {accent: '#8A6420', core: '#C9A227', core_name: brass gold, second: '#2A1B12', accent_detail: the brass strings}
+    soda: {accent: '#1D4E89', core: '#1D4E89', core_name: blue, second: '#7A1F1F', accent_detail: the printed can}
+    apple: {accent: '#C41E3A', core: '#C41E3A', core_name: red, second: '#264D2A', accent_detail: the red skin}
 
 texture:
   grain: 0.035
@@ -67,20 +69,33 @@ recipe_hints:
   hand_reveal: a photo rises from the bottom edge. Use for people, hands and the finished object in a hand.
 
 images:
-  # {subject} is the beat's visual_query; {accent_detail} comes from the topic palette.
+  # {subject} is the beat's visual_query, a scene with hands, a tool or the finished object.
+  # {accent_detail} and {core_name} come from the topic palette; {framing} depends on the scene recipe.
   prompt: >-
-    {subject}. The subject is a dramatic high-contrast black and white studio photograph,
-    subtle film grain, editorial magazine collage cutout with clean edges. Everything is black and
-    white; only {accent_detail}, if they are in the picture, are vivid crimson red. It is isolated on a flat, evenly lit, solid chroma-key green background
-    (#00B140), nothing else in frame. Show the subject exactly as it is at that step: a part made
-    before the final stage looks unfinished, with none of the finished object's features. Anatomically
-    correct hands if any. No text, no logo, no shadow.
+    Match the photo style of the reference image exactly: dramatic high-contrast black and white editorial
+    studio photography, subtle film grain, magazine collage cutout, weathered realistic hands in dark
+    work-shirt sleeves. Use the reference for its style only, not its content: no red disc and no baseball
+    unless the subject names one. New subject: {subject}. Everything is black and white except
+    {accent_detail}, which stays vivid {core_name}. At most two hands, anatomically correct. {framing}
+    Show each part exactly as it is at that step: a part made before the final stage has none of the finished
+    object's features. Isolated on a flat, evenly lit, solid chroma-key green background (#00B140). No shadow,
+    no text, no logo.
   aspect_ratio: "1:1"
   treatment: grayscale_keep_accent
   # Higgsfield API, Muse Image 2.0: $0.01 per image from the API's prepaid balance.
   model: meta/muse-image-2.0/text-to-image
   resolution: 1k
   cost_usd: 0.01
+  # A frame of the loved baseball video (hands sewing, 108 stitches), cropped to the picture.
+  # Sent with every still through Muse's edit endpoint so the photos copy its style.
+  style_reference:
+    file: reference/03-108-stitches-accent-disc.jpg
+    crop: [0.0, 0.34, 1.0, 1.0]
+    model: meta/muse-image-2.0/edit
+  # Each still is checked by the LLM against its line and core colour; a weak one is made once more.
+  review:
+    min_score: 0.7
+    max_remakes: 1
 
 sfx:
   hero_pop: click
@@ -106,11 +121,16 @@ script_rules: |
   - Each beat has exactly one impact_word, copied exactly from the line. Prefer the number or the most vivid word.
     Good: "Then it dries for 48 hours" with impact_word "48". "Hundreds get a sticky latex bath" with impact_word "sticky".
   - Lines are for reading, not narration: short, concrete, no filler words like "incredibly" or "basically".
-  - visual_query is a concrete photo subject that names the object, for example
-    "two hands hand-sewing a baseball with needle and red thread" or "a single cork and rubber baseball core".
-    Never a scene with text, logos or more than one idea.
+  - visual_query is one photo scene that shows the step happening, so a viewer knows it at a glance: hands,
+    a tool or the finished object doing the step, for example "two hands hand-sewing a baseball with two
+    needles and red thread", "two hands stir thick dark graphite paste with a wooden paddle in a steel tub" or
+    "a hand dips a hexagonal wooden pencil into a can of yellow paint". Never a part alone (a lump, a rod, a
+    plank), never text or logos, never more than one idea, at most two hands.
+  - Name the product's core colour where the object has it at that step ("yellow paint", "red thread").
   - For a part made before the last step, visual_query says what it does not have yet, for example
-    "a plain round cork sphere, no leather cover, no stitches" or "a smooth black rubber sphere, no stitches".
+    "a plain round cork sphere, no leather cover, no stitches".
+  - When the scene shows hands or arms, use layout hand_reveal or accent_disc, which hold the picture at the
+    bottom edge.
   - Put a number in counter_value when the impact word is a number, otherwise null.
   - Pick layout from the scene recipes below, matched to what the line means. Never use the same recipe twice in a row.
   - hero_object is the finished object's name, the same on every beat (for example "pencil"), even when the

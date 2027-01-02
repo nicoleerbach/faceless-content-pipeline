@@ -36,12 +36,21 @@ class SceneContext:
     cache: dict = field(default_factory=dict)
 
     def ink_on_background(self) -> tuple[int, int, int]:
-        return self.colors["ink"] if self.background_role == "paper" else self.colors["paper"]
+        if self.background_role == "paper":
+            return self.colors["ink"]
+        return self.readable_on(self.colors[self.background_role])
+
+    def readable_on(self, fill: tuple[int, int, int]) -> tuple[int, int, int]:
+        """Paper on a dark or saturated fill, ink on a light one such as pencil yellow."""
+
+        return readable_on(fill, self.colors["paper"], self.colors["ink"])
 
     def pop_color(self) -> tuple[int, int, int]:
-        """The accent to draw with: accent on paper, paper on colored fields."""
+        """The product colour to draw with: the core colour on paper, a readable colour on colored fields."""
 
-        return self.colors["accent"] if self.background_role == "paper" else self.colors["paper"]
+        if self.background_role == "paper":
+            return self.colors["accent"]
+        return self.readable_on(self.colors[self.background_role])
 
     def fitted(self, key: str, max_w: int, max_h: int) -> Image.Image:
         cache_key = (key, max_w, max_h, self.scale)
@@ -51,6 +60,28 @@ class SceneContext:
             size = (max(1, int(image.width * factor)), max(1, int(image.height * factor)))
             self.cache[cache_key] = image.resize(size, Image.Resampling.LANCZOS)
         return self.cache[cache_key]
+
+
+def _luminance(rgb: tuple[int, int, int]) -> float:
+    channels = []
+    for value in rgb:
+        c = value / 255.0
+        channels.append(c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]
+
+
+def readable_on(
+    fill: tuple[int, int, int], paper: tuple[int, int, int], ink: tuple[int, int, int], min_ratio: float = 3.0
+) -> tuple[int, int, int]:
+    """Paper when it clears ``min_ratio`` on ``fill``, else ink, else whichever contrasts more."""
+
+    def ratio(a, b):
+        high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
+        return (high + 0.05) / (low + 0.05)
+
+    if ratio(paper, fill) >= min_ratio:
+        return paper
+    return ink if ratio(ink, fill) >= ratio(paper, fill) else paper
 
 
 def ease_out_cubic(x: float) -> float:
@@ -173,7 +204,7 @@ class AccentDisc(Recipe):
         if r > 2:
             draw.ellipse(
                 (cx - r, cy - r, cx + r, cy + r),
-                fill=ctx.colors["accent"] if ctx.background_role != "accent" else ctx.colors["paper"],
+                fill=ctx.colors["accent"] if ctx.background_role != "accent" else ctx.readable_on(ctx.colors["accent"]),
             )
         ring = int(radius * 1.2)
         count = 84
@@ -378,8 +409,8 @@ class DayRow(Recipe):
         diameter, gap, left, y = self._geometry(ctx)
         draw = ImageDraw.Draw(canvas)
         font = _label_font(ctx, int(diameter * 0.44))
-        circle = ctx.colors["accent"] if ctx.background_role != "accent" else ctx.colors["paper"]
-        letter = ctx.colors["paper"] if ctx.background_role != "accent" else ctx.colors["accent"]
+        circle = ctx.colors["accent"] if ctx.background_role != "accent" else ctx.readable_on(ctx.colors["accent"])
+        letter = ctx.readable_on(circle)
         step = ctx.beat * 0.5 * 7 / len(labels)
         for index, label in enumerate(labels):
             appear = index * step

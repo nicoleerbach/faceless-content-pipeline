@@ -17,6 +17,10 @@ class PackTopic:
     accent: str
     second: str
     accent_detail: str = "the key detail"
+    # The product's own colour (red stitches, pencil yellow). Pictures keep it and
+    # fields and shapes use it; ``accent`` stays the darker text colour that reads on paper.
+    core: str = ""
+    core_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,8 @@ class PackPalette:
                     accent=topic.accent,
                     second=topic.second,
                     accent_detail=topic.accent_detail,
+                    core=topic.core or topic.accent,
+                    core_name=topic.core_name or "red",
                 )
         return TopicPalette(
             name="default",
@@ -47,6 +53,8 @@ class PackPalette:
             accent=self.accent,
             second=self.second,
             accent_detail="the key detail",
+            core=self.accent,
+            core_name="red",
         )
 
 
@@ -60,9 +68,17 @@ class TopicPalette:
     accent: str
     second: str
     accent_detail: str
+    core: str = ""
+    core_name: str = "red"
+
+    @property
+    def core_color(self) -> str:
+        return self.core or self.accent
 
     def fill(self, role: str) -> str:
-        return {"paper": self.paper, "ink": self.ink, "accent": self.accent, "second": self.second}.get(
+        """Background fill for a role. The accent field is painted in the product's core colour."""
+
+        return {"paper": self.paper, "ink": self.ink, "accent": self.core_color, "second": self.second}.get(
             role, self.paper
         )
 
@@ -117,6 +133,12 @@ class PackImages:
     cost_usd: float = 0.01
     model: str = "meta/muse-image-2.0/text-to-image"
     resolution: str = "1k"
+    # A frame from a loved video, sent with every still so the generator copies its photo style.
+    style_reference: str = ""
+    style_crop: tuple[float, float, float, float] = (0.0, 0.0, 1.0, 1.0)
+    style_model: str = "meta/muse-image-2.0/edit"
+    review_min_score: float = 0.7
+    max_remakes: int = 1
 
 
 @dataclass(frozen=True)
@@ -188,6 +210,8 @@ def parse_style_pack(raw: dict, folder: Path, base: Path) -> StylePack:
             accent=str(value.get("accent") or palette_raw.get("accent")),
             second=str(value.get("second") or palette_raw.get("second")),
             accent_detail=str(value.get("accent_detail") or "the key detail"),
+            core=str(value.get("core") or ""),
+            core_name=str(value.get("core_name") or ""),
         )
         for name, value in (palette_raw.get("topics") or {}).items()
     }
@@ -243,6 +267,11 @@ def parse_style_pack(raw: dict, folder: Path, base: Path) -> StylePack:
         cost_usd=float(images_raw.get("cost_usd", 0.01)),
         model=str(images_raw.get("model") or "meta/muse-image-2.0/text-to-image"),
         resolution=str(images_raw.get("resolution") or "1k"),
+        style_reference=str((images_raw.get("style_reference") or {}).get("file") or ""),
+        style_crop=tuple(float(v) for v in (images_raw.get("style_reference") or {}).get("crop") or (0, 0, 1, 1)),
+        style_model=str((images_raw.get("style_reference") or {}).get("model") or "meta/muse-image-2.0/edit"),
+        review_min_score=float((images_raw.get("review") or {}).get("min_score", 0.7)),
+        max_remakes=int((images_raw.get("review") or {}).get("max_remakes", 1)),
     )
     sfx_raw = raw.get("sfx") or {}
     sfx = PackSfx(

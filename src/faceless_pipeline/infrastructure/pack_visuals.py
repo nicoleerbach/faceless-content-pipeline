@@ -1,15 +1,17 @@
 """Visual providers for style packs: one photo still per beat, cut out and treated.
 
-Live runs generate a black-and-white photo on a chroma-green background with
-the Higgsfield API (Muse Image 2.0 by default, as in the video the look was
-copied from), key it out, apply the pack's photo treatment and save the cutout
-next to the clip. The library keeps the
-cutout with the clip, so later videos can reuse it the way they reuse b-roll.
-Dry runs draw a stand-in so layouts and timing can be checked without a key.
+Live runs ask the Higgsfield API (Muse Image 2.0, $0.01 a still) for a black-and-white
+photo scene on a chroma-green background. With a style reference, each still goes
+through Muse's edit endpoint with a frame of the loved video, so the photos copy its
+style. The cutout keeps only the topic's core colour (red stitches, pencil yellow).
+With an LLM key, each cutout is checked against its line before it is used and a
+weak one is made once more. Dry runs draw a stand-in so layouts and timing can be
+checked without a key.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import logging
@@ -36,43 +38,174 @@ def cutout_sidecar(clip_path: Path) -> Path:
     return clip_path.with_suffix(".cutout.png")
 
 
+BOTTOM_ANCHORED = {"hand_reveal", "accent_disc"}
+
+
+def _topic(pack: StylePack, need: VisualNeed):
+    """The video's topic decides the colours; one line's words only decide when the topic names none."""
+
+    if need.topic:
+        topic = pack.palette.for_topic(need.topic)
+        if topic.name != "default":
+            return topic
+    return pack.palette.for_topic(" ".join([need.query, need.overlay_text, " ".join(need.tags)]))
+
+
 def image_prompt(pack: StylePack, need: VisualNeed) -> str:
-    haystack = " ".join([need.query, need.overlay_text, " ".join(need.tags)])
-    topic = pack.palette.for_topic(haystack)
+    topic = _topic(pack, need)
     subject = need.query.strip() or need.visual_prompt.strip() or "the object"
-    return pack.images.prompt.format(subject=subject, accent_detail=topic.accent_detail)
+    if need.layout in BOTTOM_ANCHORED:
+        framing = (
+            "The subject is large and fills most of the frame. Hands or forearms may enter from the bottom "
+            "edge; nothing else touches the edges."
+        )
+    else:
+        framing = (
+            "The subject is large and fills most of the frame, and all of it fits inside the frame with a "
+            "green margin on every side: nothing is cut off by the edges. If hands are shown, show them whole, "
+            "ending at the shirt cuffs."
+        )
+    return pack.images.prompt.format(
+        subject=subject,
+        accent_detail=topic.accent_detail,
+        core_name=topic.core_name,
+        framing=framing,
+    )
 
 
 class PackStillProvider:
+    """One photo still per beat from the Higgsfield API, in the pack's look.
+
+    With a style reference, every still goes through Muse's edit endpoint with a
+    frame from the loved video, so the generator copies its photo style. With an
+    LLM, each cutout is checked against its line and the topic's core colour
+    before it is used, and a weak one is made again (``images.review``).
+    """
+
     name = "pack_still"
 
-    def __init__(self, pack: StylePack, budget: CostBudget | None = None) -> None:
+    def __init__(self, pack: StylePack, budget: CostBudget | None = None, reviewer=None) -> None:
         self.pack = pack
         self.budget = budget
+        self.reviewer = reviewer
+        self._style_url: str | None = None
+        self.reviews: list[dict] = []
 
     def acquire(self, need: VisualNeed, destination_dir: Path, frame: FrameSize) -> BrollClip | None:
         token = _higgsfield_token()
         if not token:
             return None
-        cost = self.pack.images.cost_usd
-        if self.budget and not self.budget.can_spend(cost):
-            return None
+        topic = _topic(self.pack, need)
         prompt = image_prompt(self.pack, need)
-        raw = higgsfield_still(
-            token,
-            prompt,
-            model=self.pack.images.model,
-            aspect_ratio=self.pack.images.aspect_ratio,
-            resolution=self.pack.images.resolution,
-        )
-        if raw is None:
+        best: tuple[float, Image.Image] | None = None
+        attempts = 1 + max(0, self.pack.images.max_remakes if self.reviewer else 0)
+        for attempt in range(attempts):
+            cost = self.pack.images.cost_usd
+            if self.budget and not self.budget.can_spend(cost):
+                break
+            style_url = self._style_reference_url(token)
+            raw = higgsfield_still(
+                token,
+                prompt,
+                model=self.pack.images.style_model if style_url else self.pack.images.model,
+                aspect_ratio=self.pack.images.aspect_ratio,
+                resolution=self.pack.images.resolution,
+                image_urls=[style_url] if style_url else None,
+            )
+            if raw is None:
+                break
+            if self.budget:
+                self.budget.record(provider="higgsfield_image", amount=cost, detail=f"pack still: {need.query}")
+            cutout = treat(remove_background(Image.open(io.BytesIO(raw))), self.pack.images.treatment, topic.core_color)
+            if self.reviewer is None:
+                best = (1.0, cutout)
+                break
+            verdict = self.reviewer.review(
+                cutout, line=need.overlay_text or need.query, subject=need.query, topic=topic
+            )
+            verdict.update({"query": need.query, "attempt": attempt + 1})
+            self.reviews.append(verdict)
+            logger.info(
+                "Picture check %s (try %d): %.2f %s",
+                need.query[:60],
+                attempt + 1,
+                verdict["score"],
+                verdict.get("problem", ""),
+            )
+            if best is None or verdict["score"] > best[0]:
+                best = (verdict["score"], cutout)
+            if verdict["score"] >= self.pack.images.review_min_score:
+                break
+        if best is None:
             return None
-        if self.budget:
-            self.budget.record(provider="higgsfield_image", amount=cost, detail=f"pack still: {need.query}")
-        image = Image.open(io.BytesIO(raw))
-        topic = self.pack.palette.for_topic(" ".join([need.query, " ".join(need.tags)]))
-        cutout = treat(remove_background(image), self.pack.images.treatment, topic.accent)
-        return _clip_from_cutout(cutout, need, destination_dir, frame, prompt, source=self.name, realistic_ai=True)
+        return _clip_from_cutout(best[1], need, destination_dir, frame, prompt, source=self.name, realistic_ai=True)
+
+    def _style_reference_url(self, token: str) -> str:
+        """Upload the pack's style frame once per run and reuse its URL."""
+
+        if self._style_url is not None:
+            return self._style_url
+        self._style_url = ""
+        if not self.pack.images.style_reference:
+            return ""
+        path = self.pack.root / self.pack.images.style_reference
+        if not path.is_file():
+            logger.warning("Style reference %s is missing; stills use the prompt alone", path)
+            return ""
+        image = Image.open(path).convert("RGB")
+        x0, y0, x1, y1 = self.pack.images.style_crop
+        w, h = image.size
+        image = image.crop((int(w * x0), int(h * y0), int(w * x1), int(h * y1)))
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=92)
+        self._style_url = upload_input_image(token, buffer.getvalue(), "image/jpeg") or ""
+        return self._style_url
+
+
+class StillReviewer:
+    """Claude (or whichever LLM key answers) looks at one cutout before it goes into the video."""
+
+    def __init__(self, client) -> None:
+        self.client = client
+
+    def review(self, cutout: Image.Image, *, line: str, subject: str, topic) -> dict:
+        board = Image.new("RGB", cutout.size, (241, 231, 214))
+        board.paste(cutout, (0, 0), cutout)
+        board.thumbnail((768, 768))
+        buffer = io.BytesIO()
+        board.save(buffer, format="JPEG", quality=88)
+        encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+        prompt = (
+            "This is one picture for a vertical how-it's-made Short, shown as a cutout on cream paper. "
+            f'On-screen line: "{line}". Intended picture: "{subject}". '
+            f"The product's core colour is {topic.core_name} ({topic.accent_detail}); everything else should be "
+            "black and white. Judge only the picture. Score 0 to 1: would a viewer instantly see what this step "
+            "is? Lower the score for an unrecognisable lump or bar, a subject that is small or floating with a "
+            "hard cropped edge in mid-air, extra or malformed hands or fingers, a missing core colour where the "
+            "subject should have it, stray colour, or text. Return JSON only: "
+            '{"score": number, "problem": "one short sentence, empty if none"}.'
+        )
+        try:
+            from faceless_pipeline.infrastructure.llm import _parse_json_object
+
+            content = self.client.chat(
+                [
+                    {"role": "system", "content": "Return valid JSON only."},
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}},
+                        ],
+                    },
+                ],
+                temperature=0,
+            )
+            data = _parse_json_object(content)
+            return {"score": float(data.get("score") or 0.0), "problem": str(data.get("problem") or "")}
+        except Exception as exc:  # noqa: BLE001 - a failed check must not stop the run
+            logger.warning("Picture check unavailable: %s", exc)
+            return {"score": 1.0, "problem": "check unavailable"}
 
 
 class PackPlaceholderProvider:
@@ -82,9 +215,9 @@ class PackPlaceholderProvider:
         self.pack = pack
 
     def acquire(self, need: VisualNeed, destination_dir: Path, frame: FrameSize) -> BrollClip | None:
-        topic = self.pack.palette.for_topic(" ".join([need.query, " ".join(need.tags)]))
+        topic = _topic(self.pack, need)
         seed = int(hashlib.sha1(need.query.encode("utf-8")).hexdigest()[:6], 16)
-        cutout = draw_stand_in(need.query, topic.accent, seed=seed)
+        cutout = draw_stand_in(need.query, topic.core_color, seed=seed)
         return _clip_from_cutout(cutout, need, destination_dir, frame, need.query, source=self.name, realistic_ai=False)
 
 
@@ -154,6 +287,7 @@ def higgsfield_still(
     model: str = "meta/muse-image-2.0/text-to-image",
     aspect_ratio: str = "1:1",
     resolution: str = "1k",
+    image_urls: list[str] | None = None,
     timeout_sec: float = 240.0,
     poll_sec: float = 3.0,
     client: httpx.Client | None = None,
@@ -177,7 +311,12 @@ def higgsfield_still(
         submitted = http.post(
             f"{base}/{model.strip('/')}",
             headers={**headers, "Idempotency-Key": str(uuid.uuid4())},
-            json={"prompt": prompt, "aspect_ratio": aspect_ratio, "resolution": resolution},
+            json={
+                "prompt": prompt,
+                "aspect_ratio": aspect_ratio,
+                "resolution": resolution,
+                **({"image_urls": image_urls} if image_urls else {}),
+            },
         )
         submitted.raise_for_status()
         payload = submitted.json()
@@ -216,3 +355,35 @@ def _image_url(payload: dict) -> str | None:
     if isinstance(image, dict) and image.get("url"):
         return str(image["url"])
     return None
+
+
+def upload_input_image(token: str, data: bytes, content_type: str, client: httpx.Client | None = None) -> str | None:
+    """Upload bytes through the API's presigned upload and return the public URL to pass as an input.
+
+    Higgsfield API: POST /files/generate-upload-url, then PUT the bytes to upload_url
+    with upload_headers (never the API key). The upload URL lasts an hour.
+    """
+
+    base = (os.getenv("HIGGSFIELD_BASE_URL", "").strip() or "https://api.higgsfield.ai").rstrip("/")
+    own_client = client is None
+    http = client or httpx.Client(timeout=60.0)
+    try:
+        created = http.post(
+            f"{base}/files/generate-upload-url",
+            headers={"Authorization": f"Key {token}", "Content-Type": "application/json"},
+            json={"content_type": content_type},
+        )
+        created.raise_for_status()
+        payload = created.json()
+        headers = dict(payload.get("upload_headers") or {})
+        headers.setdefault("Content-Type", content_type)
+        put = http.put(str(payload["upload_url"]), headers=headers, content=data)
+        put.raise_for_status()
+        return str(payload["public_url"])
+    except (httpx.HTTPError, ValueError, KeyError) as exc:
+        logger.warning("Style reference upload failed: %s", exc)
+        return None
+    finally:
+        if own_client:
+            http.close()
+

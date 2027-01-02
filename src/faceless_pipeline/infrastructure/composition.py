@@ -202,7 +202,7 @@ def build_services(
                 "cinematic_placeholder": CinematicPlaceholderProvider(),
                 "procedural": ProceduralVisualProvider(),
                 "diagram": DiagramVisualProvider(),
-                **_pack_providers(style, budget, root),
+                **_pack_providers(style, budget, root, llm),
             },
             music=LibraryMusicCatalog(root / "library" / "music"),
         ),
@@ -222,17 +222,24 @@ def build_services(
     )
 
 
-def _pack_providers(style, budget: CostBudget, root: Path) -> dict:
-    """Providers for a style pack's stills, only when the style uses a pack."""
+def _pack_providers(style, budget: CostBudget, root: Path, llm=None) -> dict:
+    """Providers for a style pack's stills, only when the style uses a pack.
+
+    With an LLM key, each still is checked against its line before it is used.
+    """
 
     if not style.style_pack:
         return {}
-    from faceless_pipeline.infrastructure.pack_visuals import PackPlaceholderProvider, PackStillProvider
+    from faceless_pipeline.infrastructure.pack_visuals import (
+        PackPlaceholderProvider,
+        PackStillProvider,
+        StillReviewer,
+    )
     from faceless_pipeline.stylepacks import load_style_pack
 
     pack = load_style_pack(style.style_pack, root)
     return {
-        "pack_still": PackStillProvider(pack, budget),
+        "pack_still": PackStillProvider(pack, budget, reviewer=StillReviewer(llm) if llm is not None else None),
         "pack_placeholder": PackPlaceholderProvider(pack),
     }
 

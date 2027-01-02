@@ -24,7 +24,14 @@ from PIL import Image, ImageDraw
 from faceless_pipeline.stylepacks.beat_grid import BeatGrid
 from faceless_pipeline.stylepacks.imaging import draw_stand_in, prepare_cutout
 from faceless_pipeline.stylepacks.model import StylePack, TopicPalette
-from faceless_pipeline.stylepacks.recipes import RECIPES, CountUp, SceneContext, ease_out_back, suggest_recipe
+from faceless_pipeline.stylepacks.recipes import (
+    RECIPES,
+    CountUp,
+    SceneContext,
+    ease_out_back,
+    readable_on,
+    suggest_recipe,
+)
 from faceless_pipeline.stylepacks.typeset import (
     TextLayout,
     format_like,
@@ -100,6 +107,8 @@ def build_scenes(
     work_dir: Path,
 ) -> list[SceneState]:
     colors = {role: hex_rgb(palette.fill(role)) for role in ("paper", "ink", "accent", "second")}
+    # Shapes and the accent field use the product's core colour; words on paper use the text accent.
+    colors["accent_text"] = hex_rgb(palette.accent)
     states: list[SceneState] = []
     previous = ""
     for index, scene in enumerate(scenes):
@@ -112,8 +121,11 @@ def build_scenes(
             recipe_name = suggest_recipe(text, pack.recipes, previous)
         previous = recipe_name
         layout = _layout(pack, text, hero, width)
-        setup_color = colors["ink"] if role == "paper" else colors["paper"]
-        hero_color = colors["accent"] if role == "paper" else colors["paper"]
+        if role == "paper":
+            setup_color, hero_color = colors["ink"], colors["accent_text"]
+        else:
+            field_text = readable_on(colors[role], colors["paper"], colors["ink"])
+            setup_color = hero_color = field_text
         region_top = max(pack.type.text_bottom, layout.box[3] + 56)
         cutout = _scene_cutout(pack, scene, palette, work_dir, index)
         value = scene.get("counter_value")
@@ -182,7 +194,7 @@ def _scene_cutout(pack: StylePack, scene: dict, palette: TopicPalette, work_dir:
     for key in ("hero_path", "subject_path"):
         source = Path(str(scene.get(key) or ""))
         if source.is_file():
-            return Image.open(prepare_cutout(source, destination, pack.images.treatment, palette.accent)).convert(
+            return Image.open(prepare_cutout(source, destination, pack.images.treatment, palette.core_color)).convert(
                 "RGBA"
             )
     clip = Path(str(scene.get("clip_path") or ""))
@@ -196,10 +208,10 @@ def _scene_cutout(pack: StylePack, scene: dict, palette: TopicPalette, work_dir:
                 capture_output=True,
             )
         if still.exists():
-            return Image.open(prepare_cutout(still, destination, pack.images.treatment, palette.accent)).convert("RGBA")
+            return Image.open(prepare_cutout(still, destination, pack.images.treatment, palette.core_color)).convert("RGBA")
     subject = str(scene.get("hero_object") or scene.get("context_prompt") or "object")
     subject = f"{subject} {scene.get('context_prompt') or ''} {scene.get('text') or ''}"
-    return draw_stand_in(subject, palette.accent, seed=index)
+    return draw_stand_in(subject, palette.core_color, seed=index)
 
 
 def draw_frame(
@@ -337,7 +349,12 @@ def _draw_chrome(
         count = chrome.progress_count
         step = (right - left) / count
         filled = int(round(count * min(max(overall, 0.0), 1.0)))
-        on = ctx.colors["accent"] if state.background_role != "accent" else ctx.colors["paper"]
+        if state.background_role == "paper":
+            on = ctx.colors.get("accent_text", ctx.colors["accent"])
+        elif state.background_role == "accent":
+            on = ctx.readable_on(ctx.colors["accent"])
+        else:
+            on = ctx.colors["accent"]
         off = tuple(
             int(c * 0.35 + b * 0.65) for c, b in zip(text_color, ctx.colors[state.background_role], strict=True)
         )

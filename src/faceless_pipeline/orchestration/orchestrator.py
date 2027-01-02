@@ -404,6 +404,10 @@ class PipelineOrchestrator:
                     chain.append("pixabay")
             chain.append("procedural")
         threshold = self.catalog.pipeline.library.reuse_threshold[handoff.cost_mode]
+        if style.style_pack and not self.services.dry_run:
+            # Style pack stills are made for each line at $0.01 and checked one by one,
+            # so a picture from an earlier look or another line is never reused.
+            threshold = 1.01
         pack = self.services.source_assets.execute(
             script=script_view_from_payload(script_payload),
             voice=voice,
@@ -829,7 +833,7 @@ class PipelineOrchestrator:
                 min_overall=quality.vision_min_overall,
                 min_style=min_style,
             )
-            if not gate.passed and handoff.review_mode:
+            if not gate.passed and handoff.review_mode and os.getenv("FACELESS_VISION_ADVISORY", "").strip() == "1":
                 gate = _advisory_vision_gate(
                     gate,
                     reviews,

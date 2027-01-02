@@ -97,6 +97,11 @@ class SourceAssets:
                 visual_prompt=str(beat.get("visual_prompt") or query),
                 shot_kind=shot_kind,
                 art_direction=art_direction,
+                layout=str(beat.get("layout") or ""),
+                topic=" ".join(
+                    [getattr(script, "title", "") or ""]
+                    + [str(item.get("hero_object") or "") for item in beats if isinstance(item, dict)]
+                ).strip(),
             )
             reused = self.matcher.choose(
                 library,
@@ -226,6 +231,8 @@ class SourceAssets:
                     duration=need.duration,
                     tags=need.tags,
                     overlay_text=need.overlay_text,
+                    layout=need.layout,
+                    topic=need.topic,
                 )
                 clip = provider.acquire(variant, clips_dir, frame)
             if clip is not None and clip.clip_id not in blocked_ids:
