@@ -295,3 +295,21 @@ def test_vision_review_uses_the_fallback_chain(tmp_path):
 
     assert review["overall_score"] == 0.85
     assert claude.calls == 1
+
+
+def test_weak_frames_are_advice_in_review_mode():
+    from faceless_pipeline.orchestration.orchestrator import _advisory_vision_gate
+    from faceless_pipeline.quality.domain.visual_gates import VisionReviewPolicy
+
+    reviews = [
+        {"subject_score": 0.9, "text_score": 0.9, "overall_score": 0.9, "style_score": 0.8},
+        {"subject_score": 0.4, "text_score": 0.9, "overall_score": 0.5, "style_score": 0.6, "detail": "small lump"},
+    ]
+    gate = VisionReviewPolicy().evaluate(
+        reviews=reviews, min_subject=0.7, min_text=0.7, min_overall=0.7, min_style=0.6
+    )
+    assert not gate.passed
+    advice = _advisory_vision_gate(gate, reviews, min_subject=0.7, min_text=0.7, min_overall=0.7, min_style=0.6)
+    assert advice.passed
+    assert "frames 2 of 2" in advice.detail
+    assert "small lump" in advice.detail

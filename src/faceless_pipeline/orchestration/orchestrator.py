@@ -822,15 +822,23 @@ class PipelineOrchestrator:
                     f", style {float(review['style_score']):.2f}" if "style_score" in review else "",
                     str(review.get("detail") or "")[:400],
                 )
-            report.add(
-                VisionReviewPolicy().evaluate(
-                    reviews=reviews,
+            gate = VisionReviewPolicy().evaluate(
+                reviews=reviews,
+                min_subject=quality.vision_min_subject,
+                min_text=quality.vision_min_text,
+                min_overall=quality.vision_min_overall,
+                min_style=min_style,
+            )
+            if not gate.passed and handoff.review_mode:
+                gate = _advisory_vision_gate(
+                    gate,
+                    reviews,
                     min_subject=quality.vision_min_subject,
                     min_text=quality.vision_min_text,
                     min_overall=quality.vision_min_overall,
                     min_style=min_style,
                 )
-            )
+            report.add(gate)
         report_path = run_dir / "quality" / "report.json"
         report_path.parent.mkdir(parents=True, exist_ok=True)
         report_path.write_text(
@@ -1108,3 +1116,37 @@ def _numbers_to_check(beats: list[dict]) -> list[dict]:
                 {"line": text, "claim": str(beat.get("claim") or ""), "sources": list(beat.get("source_ids") or [])}
             )
     return found
+
+
+def _advisory_vision_gate(
+    gate: GateResult,
+    reviews: list[dict],
+    *,
+    min_subject: float,
+    min_text: float,
+    min_overall: float,
+    min_style: float,
+) -> GateResult:
+    """In review mode a person watches before anything goes public, so weak frames are advice, not a block."""
+
+    low = []
+    for index, review in enumerate(reviews, start=1):
+        scores_low = (
+            float(review.get("subject_score") or 0) < min_subject
+            or float(review.get("text_score") or 0) < min_text
+            or float(review.get("overall_score") or 0) < min_overall
+            or (min_style > 0 and "style_score" in review and float(review.get("style_score") or 0) < min_style)
+            or review.get("photoreal_subject") is False
+            or review.get("text_readable") is False
+        )
+        if scores_low:
+            low.append(index)
+    frames = ", ".join(str(index) for index in low) or "none"
+    return GateResult(
+        "vision_review",
+        True,
+        f"Advice for your review, not a block: frames {frames} of {len(reviews)} scored under the bar. "
+        f"First note: {gate.detail}",
+        score=gate.score,
+    )
+
